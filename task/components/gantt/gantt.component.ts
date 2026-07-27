@@ -24,18 +24,13 @@ export class GanttComponent implements OnInit {
 
 	isGanttLoaded = false; // gantt loaded
 	isDataReady = false; // input data
-	isRenderingGantt = false;
 	isMovingTask = false;
 	previousParent = null;
 	previousIndex = null;
 	loadMorePending = false;
-	pendingRestoreScroll: any = null;
-	pendingRestoreTaskId: any = null;
-	loadGanttTimer: any = null;
 	@Input() items: any;
 	@Input() linksData: Link[] = [];
 	@Input() listParent: any[] = [];
-	@Input() expandDepthLoaded = false;
 	submitAttempt = false;
 	eventSubscription: Subscription;
 
@@ -58,13 +53,12 @@ export class GanttComponent implements OnInit {
 			}
 		});
 	}
-	@Output() loadDataGantt = new EventEmitter<any>();
+	@Output() loadDataGantt = new EventEmitter();
 
 	ngOnInit(): void {}
 
 	ngOnDestroy() {
 		this.eventSubscription?.unsubscribe();
-		if (this.loadGanttTimer) clearTimeout(this.loadGanttTimer);
 		this.clearGanttEvents();
 	}
 
@@ -73,9 +67,9 @@ export class GanttComponent implements OnInit {
 	}
 
 	ngOnChanges() {
-		this.isDataReady = Array.isArray(this.items) && this.items.length > 0;
+		this.isDataReady = this.items.length > 0;
 		if (this.isGanttLoaded && this.isDataReady) {
-			this.scheduleLoadGantt();
+			this.loadGantt();
 		}
 	}
 
@@ -184,14 +178,7 @@ export class GanttComponent implements OnInit {
 
 		let gridConfig = {
 			columns: [
-				{
-					name: 'text',
-					label:
-						'<span class="gantt-expand-all-header"><button type="button" class="gantt-expand-all-btn" title="Expand all" onclick="gantt.callEvent(\'onToggleAllTasks\', [])">+</button><span>Name</span></span>',
-					tree: true,
-					width: '*',
-					resize: true,
-				},
+				{ name: 'text', label: 'Name', tree: true, width: '*', resize: true },
 
 				{
 					name: 'buttons',
@@ -257,9 +244,6 @@ export class GanttComponent implements OnInit {
 
 		gantt.config.order_branch = true;
 		gantt.config.order_branch_free = true;
-		gantt.config.smart_rendering = false;
-		gantt.config.branch_loading = true;
-		gantt.config.branch_loading_property = '$has_child';
 
 		gantt.templates.timeline_cell_class = function (task, date) {
 			if (!gantt.isWorkTime(date)) return 'week_end';
@@ -370,38 +354,13 @@ export class GanttComponent implements OnInit {
 			})
 		);
 
-		this.ganttEvents.push(
-			gantt.attachEvent('onTaskClick', (id, e) => {
-				const target = e.target as HTMLElement;
-				const isExpandIcon = !!target.closest('.gantt_tree_icon.gantt_close, .gantt_tree_icon.gantt_open');
-				const task = this.items.find((d) => d.Id == id);
-				if (task && (this.items || []).some((d) => d.IDParent == task.Id)) {
-					task._GanttChildrenLoaded = true;
-				}
-
-				if (isExpandIcon && task?._HasChild && !task?._GanttChildrenLoaded) {
-					this.pendingRestoreScroll = gantt.getScrollState ? gantt.getScrollState() : null;
-					this.pendingRestoreTaskId = id;
-					this.loadDataGantt.emit({ parentId: id });
-					return false;
-				}
-
-				return true;
-			})
-		);
-		this.ganttEvents.push(
-			gantt.attachEvent('onToggleAllTasks', () => {
-				this.toggleAllTasks();
-				return true;
-			})
-		);
-
 		this.isGanttLoaded = true;
+		// onScroll
 		this.attachGanttScroll();
 		// Thêm dòng này để cập nhật lại layout và scrollbar
 
 		if (this.isDataReady) {
-			this.scheduleLoadGantt();
+			this.loadGantt();
 		}
 	}
 
@@ -424,50 +383,28 @@ export class GanttComponent implements OnInit {
 		}
 	}
 
-	scheduleLoadGantt(delay = 0) {
-		if (this.loadGanttTimer) clearTimeout(this.loadGanttTimer);
-		this.isRenderingGantt = true;
-
-		this.loadGanttTimer = setTimeout(() => {
-			requestAnimationFrame(() => this.loadGantt());
-		}, delay);
-	}
-
 	loadGantt() {
-		const container = this.ganttContainer?.nativeElement;
-		if (!container || container.offsetWidth === 0 || container.offsetHeight === 0) {
-			this.scheduleLoadGantt(50);
-			return;
-		}
+		let data: Task[] = this.items.map((task: any) => {
+			let start = task.StartDate != null ? task.StartDate.split('T')[0] + ' ' + task.StartDate.split('T')[1].substring(0, 5) : null;
+			let end = task.EndDate != null ? task.EndDate.split('T')[0] + ' ' + task.EndDate.split('T')[1].substring(0, 5) : null;
+			return {
+				id: task.Id,
+				text: task.Name,
+				start_date: start, //.substring(0, 10)
+				end_date: end, //substring(0, 10)
+				type:
+					task.Type === 'Task' || task.Type === 'Todo' ? gantt.config.types.task : task.Type === 'Milestone' ? gantt.config.types.milestone : gantt.config.types.project,
+				duration: task.Duration,
+				progress: task.Progress,
+				parent: task._isRoot ? null : task.IDParent,
+				open: task.IsOpen,
+				avatar_owner: task.AvatarOwner,
+				full_name_owner: task._Staff?.FullName ?? '',
+				_task: task,
+			};
+		});
 
-		const localChildrenParentIds = new Set((this.items || []).filter((task: any) => task?.IDParent != null).map((task: any) => task.IDParent));
-		let data: Task[] = (this.items || [])
-			.filter((task: any) => task && task.Id != null)
-			.map((task: any) => {
-				if (localChildrenParentIds.has(task.Id)) {
-					task._GanttChildrenLoaded = true;
-				}
-				let start = task.StartDate != null ? task.StartDate.split('T')[0] + ' ' + task.StartDate.split('T')[1].substring(0, 5) : null;
-				let end = task.EndDate != null ? task.EndDate.split('T')[0] + ' ' + task.EndDate.split('T')[1].substring(0, 5) : null;
-				return {
-					id: task.Id,
-					text: task.Name,
-					start_date: start, //.substring(0, 10)
-					end_date: end, //substring(0, 10)
-					type:
-						task.Type === 'Task' || task.Type === 'Todo' ? gantt.config.types.task : task.Type === 'Milestone' ? gantt.config.types.milestone : gantt.config.types.project,
-					duration: task.Duration,
-					progress: task.Progress,
-					parent: task._isRoot ? null : task.IDParent,
-					open: task._HasChild ? !!task._GanttChildrenLoaded && !!task.IsOpen : !!task.IsOpen,
-					$has_child: task._HasChild,
-					avatar_owner: task.AvatarOwner,
-					full_name_owner: task._Staff?.FullName ?? '',
-					_task: task,
-				};
-			});
-
-		let links: Link[] = (this.linksData || []).map((link: any) => {
+		let links: Link[] = this.linksData?.map((link: any) => {
 			return {
 				id: link.Id,
 				source: link.Source,
@@ -476,14 +413,7 @@ export class GanttComponent implements OnInit {
 			};
 		});
 
-		if (data.length === 0 && (!gantt.getTaskCount || gantt.getTaskCount() === 0)) {
-			gantt.clearAll();
-			this.isRenderingGantt = false;
-			return;
-		}
-
 		if (data.length === 0) {
-			this.isRenderingGantt = false;
 			return;
 		}
 
@@ -497,127 +427,52 @@ export class GanttComponent implements OnInit {
 		gantt.parse({ data, links });
 
 		gantt.eachTask((task) => {
-			task.$open = task._task?._HasChild ? !!task._task?._GanttChildrenLoaded && !!task._task?.IsOpen : !!task._task?.IsOpen;
+			task.$open = true;
 		});
 
 		gantt.refreshData();
 		gantt.setSizes();
-		gantt.render();
-		this.updateToggleAllButton();
-		this.restoreGanttScroll();
-		this.isRenderingGantt = false;
-	}
-
-	hasUnloadedChildren() {
-		return (this.items || []).some((task: any) => task?._HasChild && !task?._GanttChildrenLoaded);
-	}
-
-	isAllTasksOpen() {
-		const expandableTasks = (this.items || []).filter((task: any) => task?._HasChild && task?._GanttChildrenLoaded);
-		return expandableTasks.length > 0 && expandableTasks.every((task: any) => !!task.IsOpen);
-	}
-
-	updateToggleAllButton() {
-		const button = this.ganttContainer?.nativeElement?.querySelector('.gantt-expand-all-btn') as HTMLButtonElement;
-		if (!button) return;
-
-		const isOpen = this.isAllTasksOpen();
-		button.innerText = isOpen ? '-' : '+';
-		button.title = isOpen ? 'Collapse all' : 'Expand all';
-	}
-
-	setAllTasksOpen(isOpen: boolean) {
-		(this.items || []).forEach((task: any) => {
-			if (task?._HasChild && task?._GanttChildrenLoaded) {
-				task.IsOpen = isOpen;
-			}
-		});
-
-		if (gantt?.eachTask) {
-			gantt.eachTask((task) => {
-				if (task?._task?._HasChild && task?._task?._GanttChildrenLoaded) {
-					task._task.IsOpen = isOpen;
-					if (isOpen) gantt.open(task.id);
-					else gantt.close(task.id);
-				}
-			});
-		}
-
-		gantt.refreshData();
-		this.updateToggleAllButton();
-	}
-
-	toggleAllTasks() {
-		this.pendingRestoreScroll = gantt.getScrollState ? gantt.getScrollState() : null;
-
-		if (this.isAllTasksOpen()) {
-			this.setAllTasksOpen(false);
-			this.restoreGanttScroll();
-			return;
-		}
-
-		if (this.hasUnloadedChildren()) {
-			if (this.expandDepthLoaded) {
-				this.setAllTasksOpen(true);
-				this.restoreGanttScroll();
-				return;
-			}
-
-			this.expandDepthLoaded = true;
-			this.loadDataGantt.emit({ expandDepth: 3 });
-			return;
-		}
-
-		this.setAllTasksOpen(true);
-		this.restoreGanttScroll();
-	}
-
-	restoreGanttScroll() {
-		if (!this.pendingRestoreScroll || !gantt.scrollTo) return;
-
-		const scrollState = this.pendingRestoreScroll;
-		const taskId = this.pendingRestoreTaskId;
-		this.pendingRestoreScroll = null;
-		this.pendingRestoreTaskId = null;
-
-		const restore = () => {
-			if (taskId != null && gantt.isTaskExists && gantt.isTaskExists(taskId)) {
-				gantt.showTask(taskId);
-			}
-			gantt.scrollTo(scrollState.x || 0, scrollState.y || 0);
-			gantt.setSizes();
-			const scrollableElement = document.querySelector('.gantt_ver_scroll') as HTMLElement;
-			if (scrollableElement) {
-				scrollableElement.scrollTop = scrollState.y || 0;
-			}
-		};
-
-		requestAnimationFrame(() => {
-			restore();
-			requestAnimationFrame(restore);
-		});
-		setTimeout(restore, 50);
-		setTimeout(restore, 150);
+		//gantt.render();
 	}
 
 	attachGanttScroll() {
-		this.ganttEvents.push(
-			gantt.attachEvent('onGanttScroll', () => {
-				if (this.loadMorePending) return true;
-
-				const scrollState = gantt.getScrollState();
-				const isAtBottom = scrollState.y + scrollState.inner_height >= scrollState.height - 2;
-
-				if (isAtBottom && scrollState.height > scrollState.inner_height) {
-					this.loadMorePending = true;
-					this.loadDataGantt.emit({ isRootScroll: true });
-					setTimeout(() => (this.loadMorePending = false), 1000);
-				}
-
+		const scrollWhenReady = () => {
+			const hasData = this.items && this.items.length > 0;
+			const scrollableElement = document.querySelector('.gantt_ver_scroll');
+			if (hasData && scrollableElement) {
+				this.ganttEvents.push(
+					gantt.attachEvent("onGanttScroll", () => {
+						const scrollTop = scrollableElement.scrollTop;
+						const scrollHeight = scrollableElement.scrollHeight;
+						const clientHeight = scrollableElement.clientHeight;
+						const isAtBottom = scrollTop + clientHeight >= scrollHeight - 1;
+						if (isAtBottom && !this.loadMorePending) {
+							if (!(scrollTop == 0 && clientHeight == 0)) {
+								this.loadMorePending = true;
+								this.loadDataGantt.emit();
+								setTimeout(() => this.loadMorePending = false, 1000);
+							}
+						}
+					})
+				);
+				
 				return true;
-			})
-		);
+			}
+			
+			return false;
+		};
+
+		if (!scrollWhenReady()) {
+			const retrySetup = () => {
+				if (!scrollWhenReady()) {
+					setTimeout(retrySetup, 500);
+				}
+			};
+			
+			setTimeout(retrySetup, 1000);
+		}
 	}
+
 
 	@Output() openTask = new EventEmitter();
 	onOpenTask(task) {

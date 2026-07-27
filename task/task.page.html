@@ -165,7 +165,6 @@
 				[typeList]="this.typeList" 
 				[page]="this" 
 				(loadMoreDataList)="loadDataCheckFilter(true, $event)"
-				(loadChildrenList)="loadListChildren($event)"
 				(openTask)="onOpenTask($event)">
 			</app-list>
 			<app-board
@@ -179,14 +178,7 @@
 				(openTask)="onOpenTask($event)"
 			></app-board>
 
-			<app-gantt
-				*ngIf="view.activeView?.Type == 'Gantt'"
-				[items]="items"
-				[linksData]="linksData"
-				[expandDepthLoaded]="ganttExpandDepthLoaded"
-				(openTask)="onOpenTask($event)"
-				(loadDataGantt)="loadGanttBranch($event)"
-			></app-gantt>
+			<app-gantt *ngIf="view.activeView?.Type == 'Gantt'" [items]="items" [linksData]="linksData" (openTask)="onOpenTask($event)" (loadDataGantt)="loadDataCheckFilter(true)"></app-gantt>
 		</ng-container>
 	</div>
 </ion-content>
