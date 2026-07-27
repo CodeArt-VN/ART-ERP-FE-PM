@@ -165,6 +165,7 @@
 				[typeList]="this.typeList" 
 				[page]="this" 
 				(loadMoreDataList)="loadDataCheckFilter(true, $event)"
+				(loadChildrenList)="loadListChildren($event)"
 				(openTask)="onOpenTask($event)">
 			</app-list>
 			<app-board
@@ -182,6 +183,7 @@
 				*ngIf="view.activeView?.Type == 'Gantt'"
 				[items]="items"
 				[linksData]="linksData"
+				[expandDepthLoaded]="ganttExpandDepthLoaded"
 				(openTask)="onOpenTask($event)"
 				(loadDataGantt)="loadGanttBranch($event)"
 			></app-gantt>

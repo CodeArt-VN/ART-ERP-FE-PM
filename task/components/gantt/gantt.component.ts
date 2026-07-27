@@ -24,15 +24,18 @@ export class GanttComponent implements OnInit {
 
 	isGanttLoaded = false; // gantt loaded
 	isDataReady = false; // input data
+	isRenderingGantt = false;
 	isMovingTask = false;
 	previousParent = null;
 	previousIndex = null;
 	loadMorePending = false;
 	pendingRestoreScroll: any = null;
 	pendingRestoreTaskId: any = null;
+	loadGanttTimer: any = null;
 	@Input() items: any;
 	@Input() linksData: Link[] = [];
 	@Input() listParent: any[] = [];
+	@Input() expandDepthLoaded = false;
 	submitAttempt = false;
 	eventSubscription: Subscription;
 
@@ -61,6 +64,7 @@ export class GanttComponent implements OnInit {
 
 	ngOnDestroy() {
 		this.eventSubscription?.unsubscribe();
+		if (this.loadGanttTimer) clearTimeout(this.loadGanttTimer);
 		this.clearGanttEvents();
 	}
 
@@ -71,7 +75,7 @@ export class GanttComponent implements OnInit {
 	ngOnChanges() {
 		this.isDataReady = Array.isArray(this.items) && this.items.length > 0;
 		if (this.isGanttLoaded && this.isDataReady) {
-			this.loadGantt();
+			this.scheduleLoadGantt();
 		}
 	}
 
@@ -180,7 +184,14 @@ export class GanttComponent implements OnInit {
 
 		let gridConfig = {
 			columns: [
-				{ name: 'text', label: 'Name', tree: true, width: '*', resize: true },
+				{
+					name: 'text',
+					label:
+						'<span class="gantt-expand-all-header"><button type="button" class="gantt-expand-all-btn" title="Expand all" onclick="gantt.callEvent(\'onToggleAllTasks\', [])">+</button><span>Name</span></span>',
+					tree: true,
+					width: '*',
+					resize: true,
+				},
 
 				{
 					name: 'buttons',
@@ -364,6 +375,9 @@ export class GanttComponent implements OnInit {
 				const target = e.target as HTMLElement;
 				const isExpandIcon = !!target.closest('.gantt_tree_icon.gantt_close, .gantt_tree_icon.gantt_open');
 				const task = this.items.find((d) => d.Id == id);
+				if (task && (this.items || []).some((d) => d.IDParent == task.Id)) {
+					task._GanttChildrenLoaded = true;
+				}
 
 				if (isExpandIcon && task?._HasChild && !task?._GanttChildrenLoaded) {
 					this.pendingRestoreScroll = gantt.getScrollState ? gantt.getScrollState() : null;
@@ -375,13 +389,19 @@ export class GanttComponent implements OnInit {
 				return true;
 			})
 		);
+		this.ganttEvents.push(
+			gantt.attachEvent('onToggleAllTasks', () => {
+				this.toggleAllTasks();
+				return true;
+			})
+		);
 
 		this.isGanttLoaded = true;
 		this.attachGanttScroll();
 		// Thêm dòng này để cập nhật lại layout và scrollbar
 
 		if (this.isDataReady) {
-			this.loadGantt();
+			this.scheduleLoadGantt();
 		}
 	}
 
@@ -404,10 +424,29 @@ export class GanttComponent implements OnInit {
 		}
 	}
 
+	scheduleLoadGantt(delay = 0) {
+		if (this.loadGanttTimer) clearTimeout(this.loadGanttTimer);
+		this.isRenderingGantt = true;
+
+		this.loadGanttTimer = setTimeout(() => {
+			requestAnimationFrame(() => this.loadGantt());
+		}, delay);
+	}
+
 	loadGantt() {
+		const container = this.ganttContainer?.nativeElement;
+		if (!container || container.offsetWidth === 0 || container.offsetHeight === 0) {
+			this.scheduleLoadGantt(50);
+			return;
+		}
+
+		const localChildrenParentIds = new Set((this.items || []).filter((task: any) => task?.IDParent != null).map((task: any) => task.IDParent));
 		let data: Task[] = (this.items || [])
 			.filter((task: any) => task && task.Id != null)
 			.map((task: any) => {
+				if (localChildrenParentIds.has(task.Id)) {
+					task._GanttChildrenLoaded = true;
+				}
 				let start = task.StartDate != null ? task.StartDate.split('T')[0] + ' ' + task.StartDate.split('T')[1].substring(0, 5) : null;
 				let end = task.EndDate != null ? task.EndDate.split('T')[0] + ' ' + task.EndDate.split('T')[1].substring(0, 5) : null;
 				return {
@@ -439,10 +478,12 @@ export class GanttComponent implements OnInit {
 
 		if (data.length === 0 && (!gantt.getTaskCount || gantt.getTaskCount() === 0)) {
 			gantt.clearAll();
+			this.isRenderingGantt = false;
 			return;
 		}
 
 		if (data.length === 0) {
+			this.isRenderingGantt = false;
 			return;
 		}
 
@@ -461,8 +502,74 @@ export class GanttComponent implements OnInit {
 
 		gantt.refreshData();
 		gantt.setSizes();
+		gantt.render();
+		this.updateToggleAllButton();
 		this.restoreGanttScroll();
-		//gantt.render();
+		this.isRenderingGantt = false;
+	}
+
+	hasUnloadedChildren() {
+		return (this.items || []).some((task: any) => task?._HasChild && !task?._GanttChildrenLoaded);
+	}
+
+	isAllTasksOpen() {
+		const expandableTasks = (this.items || []).filter((task: any) => task?._HasChild && task?._GanttChildrenLoaded);
+		return expandableTasks.length > 0 && expandableTasks.every((task: any) => !!task.IsOpen);
+	}
+
+	updateToggleAllButton() {
+		const button = this.ganttContainer?.nativeElement?.querySelector('.gantt-expand-all-btn') as HTMLButtonElement;
+		if (!button) return;
+
+		const isOpen = this.isAllTasksOpen();
+		button.innerText = isOpen ? '-' : '+';
+		button.title = isOpen ? 'Collapse all' : 'Expand all';
+	}
+
+	setAllTasksOpen(isOpen: boolean) {
+		(this.items || []).forEach((task: any) => {
+			if (task?._HasChild && task?._GanttChildrenLoaded) {
+				task.IsOpen = isOpen;
+			}
+		});
+
+		if (gantt?.eachTask) {
+			gantt.eachTask((task) => {
+				if (task?._task?._HasChild && task?._task?._GanttChildrenLoaded) {
+					task._task.IsOpen = isOpen;
+					if (isOpen) gantt.open(task.id);
+					else gantt.close(task.id);
+				}
+			});
+		}
+
+		gantt.refreshData();
+		this.updateToggleAllButton();
+	}
+
+	toggleAllTasks() {
+		this.pendingRestoreScroll = gantt.getScrollState ? gantt.getScrollState() : null;
+
+		if (this.isAllTasksOpen()) {
+			this.setAllTasksOpen(false);
+			this.restoreGanttScroll();
+			return;
+		}
+
+		if (this.hasUnloadedChildren()) {
+			if (this.expandDepthLoaded) {
+				this.setAllTasksOpen(true);
+				this.restoreGanttScroll();
+				return;
+			}
+
+			this.expandDepthLoaded = true;
+			this.loadDataGantt.emit({ expandDepth: 3 });
+			return;
+		}
+
+		this.setAllTasksOpen(true);
+		this.restoreGanttScroll();
 	}
 
 	restoreGanttScroll() {

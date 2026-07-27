@@ -16,7 +16,7 @@
 				<ng-template let-i="row" datatable-cell-template>
 					<ng-container *ngFor="let w of i.levels; let k = index;"><span class="spacing"
 							*ngIf="k>0"></span></ng-container>
-					<ion-icon (click)="toggleRow(itemsState, i, true);" class="min-btn clickable"
+					<ion-icon (click)="toggleTaskRow(i);" class="min-btn clickable"
 						[name]="!i.showdetail? 'chevron-forward-outline':'chevron-down-outline'"
 						*ngIf="i.HasChild"></ion-icon>
 					<ion-icon [name]="i.TypeIcon || 'flash'"></ion-icon> &nbsp;
