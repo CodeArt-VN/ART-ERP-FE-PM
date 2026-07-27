@@ -1,3 +1,8 @@
 <ion-content [fullscreen]="true" appScrollbarTheme class="scrollx">
-	<div #gantt_here id="gantt_here" class="gantt-chart"></div>
+	<div class="gantt-shell">
+		<div #gantt_here id="gantt_here" class="gantt-chart"></div>
+		<div class="gantt-render-loading" *ngIf="isRenderingGantt">
+			<ion-spinner name="crescent"></ion-spinner>
+		</div>
+	</div>
 </ion-content>

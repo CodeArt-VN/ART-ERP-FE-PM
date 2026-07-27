@@ -145,6 +145,7 @@ Segment change:
 	isRevertingViewType: boolean = false;
 	isViewTypeConfigCleared: boolean = false;
 	showNameTask = false;
+	ganttExpandDepthLoaded = false;
 
 	toggleShowNameTask(event: any) {
 		this.showNameTask = !!event?.detail?.checked;
@@ -1286,6 +1287,7 @@ Segment change:
 		const { data, role } = await modal.onWillDismiss();
 		if (role == 'confirm') {
 			//Process data
+			this.ganttExpandDepthLoaded = false;
 			this.loadDataCheckFilter();
 		}
 	}
@@ -1383,13 +1385,326 @@ Segment change:
 		}
 	}
 
-	submitAttempt = false; 
+	getActiveViewConfig() {
+		let activeViewConfig;
+		if (this.viewConfig) {
+			activeViewConfig = this.viewConfig.ViewConfig.Views.find(
+				(d) => d.Layout.View.Name === this.view.activeView.Name && d.Layout.View.Type === this.view.activeView.Type && d.Sort[0] === this.view.activeView.Sort[0]
+			);
+		}
+		if (!activeViewConfig && this.space.activeSpace) {
+			const spaceConfig = JSON.parse(this.space.activeSpace.ViewConfig);
+			activeViewConfig = spaceConfig.Views.find(
+				(d) => d.Layout.View.Name === this.view.activeView.Name && d.Layout.View.Type === this.view.activeView.Type && d.Sort[0] === this.view.activeView.Sort[0]
+			);
+		}
+		return activeViewConfig;
+	}
+
+	hasViewFilter(activeViewConfig) {
+		return (
+			activeViewConfig &&
+			Array.isArray(activeViewConfig.Filter) &&
+			activeViewConfig.Filter.length > 0 &&
+			activeViewConfig.Filter[0] &&
+			Object.keys(activeViewConfig.Filter[0]).length > 0
+		);
+	}
+
+	applyActiveViewFilter(query: any, activeViewConfig) {
+		if (this.hasViewFilter(activeViewConfig)) {
+			query._AdvanceConfig = activeViewConfig.Filter[0];
+			this.query._AdvanceConfig = activeViewConfig.Filter[0];
+		} else {
+			delete query._AdvanceConfig;
+			delete this.query._AdvanceConfig;
+		}
+		return query;
+	}
+	isEndOfGanttRootData = false;
+
+	getGanttRootSkip() {
+		if (!this.items) return 0;
+		if (this.id) {
+			return this.items.filter((d) => d.IDParent == this.id).length;
+		}
+		return this.items.filter((d) => d.IDParent == null).length;
+	}
+
+	buildGanttBranchQuery(event: any = null, activeViewConfig = null) {
+		const parentId = event?.parentId ?? null;
+		const isRootScroll = event?.isRootScroll;
+		const expandAll = event?.expandAll;
+		const expandDepth = event?.expandDepth;
+		let query: any = {
+			...this.query,
+			GanttBranchLoading: true,
+			Skip: isRootScroll ? this.getGanttRootSkip() : 0,
+		};
+
+		delete query.AllParent;
+		delete query.AllChildren;
+		delete query.IDParent;
+
+		if (expandAll) {
+			query.GanttExpandAll = true;
+			delete query.Skip;
+			delete query.Take;
+		}
+		if (expandDepth) {
+			query.GanttExpandDepth = expandDepth;
+			delete query.Skip;
+			delete query.Take;
+		}
+
+		if (this.id && !isRootScroll) {
+			query.GanttRootId = this.id;
+		}
+
+		if (isRootScroll && this.id) {
+			query.GanttParentId = this.id;
+			query.GanttRootPaging = true;
+		} else if (parentId != null && !expandAll && !expandDepth) {
+			query.GanttParentId = parentId;
+			delete query.Skip;
+			delete query.Take;
+		}
+
+		return this.applyActiveViewFilter(query, activeViewConfig || this.getActiveViewConfig());
+	}
+
+	reloadTaskLinks() {
+		if (!this.items.length) {
+			this.linksData = [];
+			return Promise.resolve();
+		}
+
+		const taskIds = this.items.map((d) => d.Id);
+		return this.taskLinkService
+			.read({
+				Source: JSON.stringify(taskIds),
+				Target: JSON.stringify(taskIds),
+			})
+			.then((result: any) => {
+				this.linksData = result?.data || [];
+			});
+	}
+
+	getProviderData(result: any) {
+		const data = Array.isArray(result) ? result : result?.data || [];
+		const flattenData = (items: any[]): any[] => {
+			return items.reduce((result, item) => {
+				if (Array.isArray(item)) {
+					result.push(...flattenData(item));
+				} else if (item && item.Id != null) {
+					result.push(item);
+				}
+				return result;
+			}, []);
+		};
+
+		return Array.isArray(data) ? flattenData(data) : [];
+	}
+
+	loadGanttBranch(event: any = null) {
+		if (this.submitAttempt) {
+			return Promise.resolve();
+		}
+		if (!this.space.Id && !this.id) {
+			return Promise.resolve();
+		}
+
+		const parentId = event?.parentId ?? null;
+		const isRootScroll = event?.isRootScroll;
+		const expandAll = event?.expandAll;
+		const expandDepth = event?.expandDepth;
+		if (parentId != null && !expandAll && !expandDepth && this.items?.some((d) => d.IDParent == parentId)) {
+			const parentTask = this.items.find((d) => d.Id == parentId);
+			if (parentTask) {
+				parentTask._GanttChildrenLoaded = true;
+				parentTask.IsOpen = true;
+			}
+			return Promise.resolve();
+		}
+
+		this.submitAttempt = true;
+		if (isRootScroll && this.isEndOfGanttRootData) {
+			this.submitAttempt = false;
+			return Promise.resolve();
+		}
+		if (!isRootScroll && parentId == null) {
+			this.isEndOfGanttRootData = false;
+		}
+		const query = this.buildGanttBranchQuery(event);
+
+		return this.env
+			.showLoading('Please wait for a few moments', this.pageProvider.read(query, this.pageConfig.forceLoadData))
+			.then(async (result: any) => {
+				const data = this.getProviderData(result);
+				if (expandAll || expandDepth) {
+					const loadedParentIds = new Set(data.filter((d) => d?.IDParent != null).map((d) => d.IDParent));
+					this.items = data.map((d) => ({
+						...d,
+						_GanttChildrenLoaded: expandAll || loadedParentIds.has(d.Id),
+						IsOpen: true,
+					}));
+					this.ganttExpandDepthLoaded = !!expandDepth;
+					this.isEndOfGanttRootData = true;
+				} else if (parentId != null) {
+					const parentTask = this.items.find((d) => d.Id == parentId);
+					if (parentTask) {
+						parentTask._GanttChildrenLoaded = true;
+						parentTask.IsOpen = true;
+					}
+					const exists = new Set(this.items.map((d) => d.Id));
+					const newItems = data.filter((d) => !exists.has(d.Id));
+					this.items = [...this.items, ...newItems];
+				} else if (isRootScroll) {
+					const exists = new Set(this.items.map((d) => d.Id));
+					const newItems = data.filter((d) => !exists.has(d.Id));
+					this.items = [...this.items, ...newItems];
+					this.isEndOfGanttRootData = data.length < query.Take;
+				} else {
+					this.items = data;
+					const rootTask = this.items.find((d) => d.Id == this.id);
+					if (rootTask) {
+						rootTask._GanttChildrenLoaded = true;
+						rootTask.IsOpen = true;
+					}
+					this.isEndOfGanttRootData = data.length < query.Take;
+				}
+				this.processMemberData();
+				await this.reloadTaskLinks();
+				this.isViewCreated = true;
+			})
+			.catch((err) => {
+				if (err.message != null) {
+					this.env.showMessage(err.message, 'danger');
+				} else {
+					this.env.showMessage('Cannot extract data', 'danger');
+				}
+			})
+			.finally(() => {
+				this.submitAttempt = false;
+			});
+	}
+
+	buildListBranchQuery(event: any = null, activeViewConfig = null) {
+		const parentId = event?.parentId ?? null;
+		const isRootScroll = event?.isRootScroll;
+		let query: any = {
+			...this.query,
+			ListBranchLoading: true,
+			ViewType: 'List',
+			Skip: isRootScroll ? this.items.filter((d) => d.IDParent == (this.id || null)).length : 0,
+			Take: 200,
+		};
+
+		delete query.AllParent;
+		delete query.AllChildren;
+		delete query.IDParent;
+
+		if (this.id && !isRootScroll) {
+			query.ListRootId = this.id;
+		}
+
+		if (isRootScroll && this.id) {
+			query.ListParentId = this.id;
+			query.ListRootPaging = true;
+		} else if (parentId != null) {
+			query.ListParentId = parentId;
+			delete query.Skip;
+			delete query.Take;
+		}
+
+		return this.applyActiveViewFilter(query, activeViewConfig || this.getActiveViewConfig());
+	}
+
+	loadListChildren(event: any = null) {
+		return this.loadListBranch(event);
+	}
+
+	loadListBranch(event: any = null) {
+		if (this.submitAttempt) {
+			return Promise.resolve();
+		}
+		if (!this.space.Id && !this.id) {
+			return Promise.resolve();
+		}
+
+		const parentId = event?.parentId ?? null;
+		const isRootScroll = event?.isRootScroll;
+		if (parentId != null && this.items?.some((d) => d.IDParent == parentId)) {
+			const parentTask = this.items.find((d) => d.Id == parentId);
+			if (parentTask) {
+				parentTask._ListChildrenLoaded = true;
+				parentTask.showdetail = true;
+			}
+			this.items = [...this.items];
+			return Promise.resolve();
+		}
+
+		this.submitAttempt = true;
+		const query = this.buildListBranchQuery(event);
+
+		return this.env
+			.showLoading('Please wait for a few moments', this.pageProvider.read(query, this.pageConfig.forceLoadData))
+			.then((result: any) => {
+				const data = this.getProviderData(result);
+				if (parentId != null) {
+					const parentTask = this.items.find((d) => d.Id == parentId);
+					if (parentTask) {
+						parentTask._ListChildrenLoaded = true;
+						parentTask.showdetail = true;
+					}
+					const exists = new Set(this.items.map((d) => d.Id));
+					const newItems = data.filter((d) => !exists.has(d.Id));
+					this.items = [...this.items, ...newItems];
+				} else if (isRootScroll) {
+					const exists = new Set(this.items.map((d) => d.Id));
+					const newItems = data.filter((d) => !exists.has(d.Id));
+					this.items = [...this.items, ...newItems];
+					this.pageConfig.isEndOfData = data.length < query.Take;
+				} else {
+					this.items = data;
+					const rootTask = this.items.find((d) => d.Id == this.id);
+					if (rootTask) {
+						rootTask._ListChildrenLoaded = true;
+						rootTask.showdetail = true;
+					}
+					this.pageConfig.isEndOfData = data.length < query.Take;
+				}
+				this.processMemberData();
+				this.isViewCreated = true;
+			})
+			.catch((err) => {
+				if (err.message != null) {
+					this.env.showMessage(err.message, 'danger');
+				} else {
+					this.env.showMessage('Cannot extract data', 'danger');
+				}
+			})
+			.finally(() => {
+				this.submitAttempt = false;
+				event?.target?.complete();
+			});
+	}
+
+	submitAttempt = false;
 	loadDataCheckFilter(isScrollLoad = false, event = null) {
 		if (this.submitAttempt) {
 			return Promise.resolve();
 		}
 		this.submitAttempt = true;
 		this.pageConfig.showSpinner = false;
+		if (this.view.activeView?.Type == 'Gantt') {
+			this.submitAttempt = false;
+			return this.loadGanttBranch();
+		}
+		if (this.view.activeView?.Type == 'List') {
+			this.submitAttempt = false;
+			return this.loadListBranch(isScrollLoad ? { isRootScroll: true, target: event?.target } : null);
+		}
 		// Check Filter của view đang active
 		let activeViewConfig;
 		if (this.viewConfig) {
@@ -1412,6 +1727,7 @@ Segment change:
 			Object.keys(activeViewConfig.Filter[0]).length > 0;
 
 		let query = { ...this.query };
+		query.ViewType = this.view.activeView?.Type;
 
 		if (isScrollLoad) {
 			query.Skip = this.items.length;
