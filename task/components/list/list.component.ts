@@ -115,8 +115,8 @@ export class ListComponent extends PageBase {
 		source.HasChild = row.HasChild;
 	}
 
-	applyTreeVisibility(rows) {
-		const rowById = new Map((rows || []).map((row) => [row.Id, row]));
+	applyTreeVisibility(rows: any[]) {
+		const rowById = new Map<any, any>((rows || []).map((row) => [row.Id, row]));
 		(rows || []).forEach((row) => {
 			const parent = rowById.get(row.IDParent);
 			row.show = parent ? parent.show !== false && parent.showdetail === true : true;
