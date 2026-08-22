@@ -330,7 +330,7 @@ export class GanttComponent implements OnInit {
 				if (this.submitAttempt == false) {
 					this.submitAttempt = true;
 					this.env
-						.showPrompt({ code: 'Bạn có chắc muốn xóa liên kết <b> {{value}} - {{value1}} </b> không?', value: { value: src.text, value1: trg.text } }, null, '')
+						.showPrompt({ code: 'Bạn có chắc muốn xóa liên kết <b> {value} - {value1} </b> không?', value: { value: src.text, value1: trg.text } }, null, '')
 						.then((_) => {
 							this.submitAttempt = false;
 							const deleteLink = dp._router.link.delete;
