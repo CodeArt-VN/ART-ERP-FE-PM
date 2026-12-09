@@ -5,7 +5,7 @@ import { PageBase } from 'src/app/page-base';
 import { BRA_BranchProvider, WMS_ZoneProvider } from 'src/app/services/static/services.service';
 import { Location } from '@angular/common';
 import { gantt } from 'dhtmlx-gantt';
-import { LinkService, TaskService } from '../_services/task.service';
+import { LinkService, TaskService } from '../.services/task.service';
 
 @Component({
 	encapsulation: ViewEncapsulation.None,

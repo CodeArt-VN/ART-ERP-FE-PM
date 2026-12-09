@@ -8,7 +8,6 @@ import {
 	PM_TaskLinkProvider,
 	PM_TaskProvider,
 	PM_ViewProvider,
-	SYS_SchemaProvider,
 	HRM_StaffProvider,
 } from 'src/app/services/static/services.service';
 import { Location } from '@angular/common';
@@ -19,6 +18,7 @@ import { lib } from 'src/app/services/static/global-functions';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormBuilder, Validators } from '@angular/forms';
 import { AdvanceFilterModalComponent } from 'src/app/modals/advance-filter-modal/advance-filter-modal.component';
+import { BI_SchemaService } from 'src/app/pages/BI/.services/bi-schema.service';
 
 @Component({
 	encapsulation: ViewEncapsulation.None,
@@ -156,7 +156,7 @@ Segment change:
 		public spaceStatusProvider: PM_SpaceStatusProvider,
 		public viewProvider: PM_ViewProvider,
 		public taskLinkService: PM_TaskLinkProvider,
-		public schemaService: SYS_SchemaProvider,
+		public schemaService: BI_SchemaService,
 		public staffProvider: HRM_StaffProvider,
 		public navCtrl: NavController,
 		public route: ActivatedRoute,
@@ -205,7 +205,7 @@ Segment change:
 			Promise.all([
 				this.spaceProvider.read(),
 				this.pageProvider.read(query),
-				this.pageProvider.commonService.connect('GET', 'BI/Schema/GetSchemaByCode', { Code: 'PM_Task', Type: 'DBTable' }).toPromise(),
+				this.schemaService.getSchemaByCode({ Code: 'PM_Task', Type: 'DBTable' }),
 			]).then((values: any) => {
 				this.space.spaceList = values[0].data;
 				let taskList = values[1].data;

@@ -3,11 +3,12 @@ import { Component, ElementRef, EventEmitter, Input, OnInit, Output, ViewChild, 
 import { AlertController, LoadingController, ModalController, NavController, PopoverController } from '@ionic/angular';
 
 import { EnvService } from 'src/app/services/core/env.service';
-import { BRA_BranchProvider, PM_TaskLinkProvider, PM_TaskProvider } from 'src/app/services/static/services.service';
+import { BRA_BranchProvider, PM_TaskProvider } from 'src/app/services/static/services.service';
 import { Link, Task } from '../../../_models/task';
 import { DynamicScriptLoaderService } from 'src/app/services/custom/custom.service';
 import { thirdPartyLibs } from 'src/app/services/static/thirdPartyLibs';
 import { Subscription } from 'rxjs';
+import { PM_TaskLinkService } from '../../../.services/pm-task-link.service';
 
 declare var gantt: any;
 
@@ -36,7 +37,7 @@ export class GanttComponent implements OnInit {
 
 	constructor(
 		public pageProvider: PM_TaskProvider,
-		public taskLinkService: PM_TaskLinkProvider,
+		public taskLinkService: PM_TaskLinkService,
 		public branchProvider: BRA_BranchProvider,
 		public modalController: ModalController,
 		public popoverCtrl: PopoverController,
@@ -551,9 +552,8 @@ export class GanttComponent implements OnInit {
 						LinksUpdate: linksUpdate,
 						LinksDelete: linksDelete.map((link) => link.id),
 					};
-					this.pageProvider.commonService
-						.connect('POST', 'PM/TaskLink/AutoCalculateLink', obj)
-						.toPromise()
+					this.taskLinkService
+						.autoCalculateLink(obj)
 						.then((data: any) => {
 							//render event
 							this.loadDataGantt.emit();

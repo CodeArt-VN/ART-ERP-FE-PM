@@ -2,9 +2,9 @@ import { Component } from '@angular/core';
 import { NavController, ModalController, AlertController, LoadingController, PopoverController } from '@ionic/angular';
 import { EnvService } from 'src/app/services/core/env.service';
 import { PageBase } from 'src/app/page-base';
-import { BRA_BranchProvider, PM_TaskProvider } from 'src/app/services/static/services.service';
+import { BRA_BranchProvider } from 'src/app/services/static/services.service';
+import { PM_TaskService } from '../.services/pm-task.service';
 import { Location } from '@angular/common';
-import { ApiSetting } from 'src/app/services/static/api-setting';
 
 import { ActivatedRoute } from '@angular/router';
 import { FormArray, FormBuilder, FormControl, Validators } from '@angular/forms';
@@ -30,7 +30,7 @@ export class TaskTodoPage extends PageBase {
 	isDisabled = true;
 
 	constructor(
-		public pageProvider: PM_TaskProvider,
+		public pageProvider: PM_TaskService,
 		public branchProvider: BRA_BranchProvider,
 		public modalController: ModalController,
 		public popoverCtrl: PopoverController,
@@ -136,13 +136,6 @@ export class TaskTodoPage extends PageBase {
 
 	loadTaskTodo(i) {
 		this.submitAttempt = true;
-		let apiPath = {
-			method: 'GET',
-			url: function () {
-				return ApiSetting.apiDomain('PM/Task/getAllTaskInProject/' + i.Id);
-			},
-		};
-
 		this.loadingController
 			.create({
 				cssClass: 'my-custom-class',
@@ -151,9 +144,8 @@ export class TaskTodoPage extends PageBase {
 			.then((loading) => {
 				loading.present();
 
-				this.pageProvider.commonService
-					.connect(apiPath.method, apiPath.url(), null)
-					.toPromise()
+				this.pageProvider
+					.getAllTaskInProject(i.Id)
 					.then((resp: any) => {
 						this.clearFg();
 						this.list4Column = resp;
@@ -216,9 +208,8 @@ export class TaskTodoPage extends PageBase {
 			});
 		}
 		if (obj.length > 0) {
-			this.pageProvider.commonService
-				.connect('PUT', 'PM/Task/putSort', obj)
-				.toPromise()
+			this.pageProvider
+				.putSort(obj)
 				.then((rs) => {
 					if (rs) {
 						this.env.showMessage('Saving completed!', 'success');
