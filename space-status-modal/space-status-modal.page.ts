@@ -1,5 +1,5 @@
-import { Component, ChangeDetectorRef } from '@angular/core';
-import { NavController, ModalController, NavParams, LoadingController, AlertController, PopoverController } from '@ionic/angular';
+import { Component, ChangeDetectorRef, ChangeDetectionStrategy } from '@angular/core';
+import { NavController, ModalController, NavParams, LoadingController, AlertController, PopoverController } from '@ionic/angular/lazy';
 import { PageBase } from 'src/app/page-base';
 import { ActivatedRoute } from '@angular/router';
 import { EnvService } from 'src/app/services/core/env.service';
@@ -11,6 +11,7 @@ import { CommonService } from 'src/app/services/core/common.service';
 	selector: 'app-space-status-modal',
 	templateUrl: './space-status-modal.page.html',
 	styleUrls: ['./space-status-modal.page.scss'],
+	changeDetection: ChangeDetectionStrategy.Eager,
 	standalone: false,
 })
 export class SpaceStatusModalPage extends PageBase {

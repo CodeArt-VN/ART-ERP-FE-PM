@@ -1,6 +1,6 @@
 import { Location } from '@angular/common';
-import { Component, ElementRef, EventEmitter, Input, OnInit, Output, ViewChild, ViewEncapsulation } from '@angular/core';
-import { AlertController, LoadingController, ModalController, NavController, PopoverController } from '@ionic/angular';
+import { Component, ElementRef, EventEmitter, Input, OnInit, Output, ViewChild, ViewEncapsulation, ChangeDetectionStrategy } from '@angular/core';
+import { AlertController, LoadingController, ModalController, NavController, PopoverController } from '@ionic/angular/lazy';
 
 import { EnvService } from 'src/app/services/core/env.service';
 import { BRA_BranchProvider, PM_TaskProvider } from 'src/app/services/static/services.service';
@@ -17,6 +17,7 @@ declare var gantt: any;
 	selector: 'app-gantt',
 	templateUrl: 'gantt.component.html',
 	styleUrls: ['gantt.component.scss'],
+	changeDetection: ChangeDetectionStrategy.Eager,
 	standalone: false,
 })
 export class GanttComponent implements OnInit {
@@ -442,7 +443,7 @@ export class GanttComponent implements OnInit {
 			const scrollableElement = document.querySelector('.gantt_ver_scroll');
 			if (hasData && scrollableElement) {
 				this.ganttEvents.push(
-					gantt.attachEvent("onGanttScroll", () => {
+					gantt.attachEvent('onGanttScroll', () => {
 						const scrollTop = scrollableElement.scrollTop;
 						const scrollHeight = scrollableElement.scrollHeight;
 						const clientHeight = scrollableElement.clientHeight;
@@ -451,15 +452,15 @@ export class GanttComponent implements OnInit {
 							if (!(scrollTop == 0 && clientHeight == 0)) {
 								this.loadMorePending = true;
 								this.loadDataGantt.emit();
-								setTimeout(() => this.loadMorePending = false, 1000);
+								setTimeout(() => (this.loadMorePending = false), 1000);
 							}
 						}
 					})
 				);
-				
+
 				return true;
 			}
-			
+
 			return false;
 		};
 
@@ -469,11 +470,10 @@ export class GanttComponent implements OnInit {
 					setTimeout(retrySetup, 500);
 				}
 			};
-			
+
 			setTimeout(retrySetup, 1000);
 		}
 	}
-
 
 	@Output() openTask = new EventEmitter();
 	onOpenTask(task) {

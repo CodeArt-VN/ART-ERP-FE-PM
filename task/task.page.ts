@@ -1,15 +1,8 @@
-import { Component, Type, ViewEncapsulation } from '@angular/core';
-import { NavController, ModalController, AlertController, LoadingController, PopoverController } from '@ionic/angular';
+import { Component, Type, ViewEncapsulation, ChangeDetectionStrategy } from '@angular/core';
+import { NavController, ModalController, AlertController, LoadingController, PopoverController } from '@ionic/angular/lazy';
 import { EnvService } from 'src/app/services/core/env.service';
 import { PageBase } from 'src/app/page-base';
-import {
-	PM_SpaceProvider,
-	PM_SpaceStatusProvider,
-	PM_TaskLinkProvider,
-	PM_TaskProvider,
-	PM_ViewProvider,
-	HRM_StaffProvider,
-} from 'src/app/services/static/services.service';
+import { PM_SpaceProvider, PM_SpaceStatusProvider, PM_TaskLinkProvider, PM_TaskProvider, PM_ViewProvider, HRM_StaffProvider } from 'src/app/services/static/services.service';
 import { Location } from '@angular/common';
 import { TaskModalPage } from '../task-modal/task-modal.page';
 
@@ -25,6 +18,7 @@ import { BI_SchemaService } from 'src/app/pages/BI/.services/bi-schema.service';
 	selector: 'app-task',
 	templateUrl: 'task.page.html',
 	styleUrls: ['task.page.scss'],
+	changeDetection: ChangeDetectionStrategy.Eager,
 	standalone: false,
 })
 export class TaskPage extends PageBase {
@@ -202,49 +196,47 @@ Segment change:
 				Type_in: '',
 			};
 			query.Type_in = JSON.stringify(this.typeList.map((e) => e.Code).filter((d) => d != 'Task' && d != 'Todo' && d != 'Milestone'));
-			Promise.all([
-				this.spaceProvider.read(),
-				this.pageProvider.read(query),
-				this.schemaService.getSchemaByCode({ Code: 'PM_Task', Type: 'DBTable' }),
-			]).then((values: any) => {
-				this.space.spaceList = values[0].data;
-				let taskList = values[1].data;
-				let viewData = this.normalizeTaskSchemaFields(values[2]?.Fields || []);
-				this.setSchemaFieldOrder(viewData);
-				this.statusGroupBy = viewData;
-				this.schemaOriginal = this.cloneGroupValue(this.groupValue);
-				this.schemaOriginal.forEach((group) => {
-					if (group.Name == 'Hidden') {
-						group.Fields.push(...viewData.map((field) => ({ ...field })));
+			Promise.all([this.spaceProvider.read(), this.pageProvider.read(query), this.schemaService.getSchemaByCode({ Code: 'PM_Task', Type: 'DBTable' })]).then(
+				(values: any) => {
+					this.space.spaceList = values[0].data;
+					let taskList = values[1].data;
+					let viewData = this.normalizeTaskSchemaFields(values[2]?.Fields || []);
+					this.setSchemaFieldOrder(viewData);
+					this.statusGroupBy = viewData;
+					this.schemaOriginal = this.cloneGroupValue(this.groupValue);
+					this.schemaOriginal.forEach((group) => {
+						if (group.Name == 'Hidden') {
+							group.Fields.push(...viewData.map((field) => ({ ...field })));
+						}
+					});
+
+					for (let i = 0; i < this.space.spaceList.length; i++) {
+						const space = this.space.spaceList[i];
+						let taskRoots = values[1].data.filter((d) => d.IDParent == null && d.IDSpace == space.Id);
+						let task = {
+							Id: lib.generateCode(),
+							Name: space.Name,
+							IdParent: null,
+							IDSpace: space.Id,
+							Type: 'Space',
+						};
+						taskList.push(task);
+
+						taskRoots.forEach((i) => {
+							i.IDParent = task.Id;
+						});
 					}
-				});
 
-				for (let i = 0; i < this.space.spaceList.length; i++) {
-					const space = this.space.spaceList[i];
-					let taskRoots = values[1].data.filter((d) => d.IDParent == null && d.IDSpace == space.Id);
-					let task = {
-						Id: lib.generateCode(),
-						Name: space.Name,
-						IdParent: null,
-						IDSpace: space.Id,
-						Type: 'Space',
-					};
-					taskList.push(task);
-
-					taskRoots.forEach((i) => {
-						i.IDParent = task.Id;
+					lib.buildFlatTree(taskList, []).then((result: any) => {
+						this.spaceTreeList = result;
+						this.spaceTreeList.forEach((i) => {
+							i._Type = this.typeList.find((d) => d.Code == i.Type);
+						});
 					});
+
+					super.preLoadData(event);
 				}
-
-				lib.buildFlatTree(taskList, []).then((result: any) => {
-					this.spaceTreeList = result;
-					this.spaceTreeList.forEach((i) => {
-						i._Type = this.typeList.find((d) => d.Code == i.Type);
-					});
-				});
-
-				super.preLoadData(event);
-			});
+			);
 		});
 	}
 
@@ -799,23 +791,19 @@ Segment change:
 							_formGroup: this.buildViewForm(value.Layout.View.Name, value.Layout.View.Type),
 						};
 
-						const shownGroup = this.groupValue.find(g => g.Name === 'Shown');
-						const hiddenGroup = this.groupValue.find(g => g.Name === 'Hidden');
-						const layoutGroup = this.groupValue.find(g => g.Name === 'Layout');
+						const shownGroup = this.groupValue.find((g) => g.Name === 'Shown');
+						const hiddenGroup = this.groupValue.find((g) => g.Name === 'Hidden');
+						const layoutGroup = this.groupValue.find((g) => g.Name === 'Layout');
 
-
-						const allFields = [
-							...(shownGroup.Fields || []),
-							...(hiddenGroup.Fields || []),
-						];
+						const allFields = [...(shownGroup.Fields || []), ...(hiddenGroup.Fields || [])];
 						const fieldMap = new Map<string, any>(allFields.map((f: any) => [f.Code, f]));
 
-						// Reset 
+						// Reset
 						shownGroup.Fields = [];
 						hiddenGroup.Fields = [];
 
 						fieldMap.forEach((field: any, code) => {
-							const matched = value.Fields.find(f => f.Code === code);
+							const matched = value.Fields.find((f) => f.Code === code);
 
 							if (matched) {
 								const viewField = this.normalizeTaskSchemaField(matched);
@@ -830,31 +818,27 @@ Segment change:
 							}
 						});
 
-						value.Fields.forEach(f => {
+						value.Fields.forEach((f) => {
 							if (!fieldMap.has(f.Code)) {
 								shownGroup.Fields.push({ ...this.normalizeTaskSchemaField(f), Enable: true });
 							}
 						});
 
 						if (layoutGroup && layoutGroup.Fields.length > 0 && value.Layout?.Card) {
-							Object.keys(value.Layout.Card).forEach(cardKey => {
-								const layoutField = layoutGroup.Fields.find(f => f.Code === cardKey);
+							Object.keys(value.Layout.Card).forEach((cardKey) => {
+								const layoutField = layoutGroup.Fields.find((f) => f.Code === cardKey);
 								if (layoutField) layoutField.Enable = !!value.Layout.Card[cardKey];
 							});
 						}
 
 						if (value.Fields.length === 0) {
-							hiddenGroup.Fields = [
-								...hiddenGroup.Fields,
-								...shownGroup.Fields.map(f => ({ ...f, Enable: false })),
-							];
+							hiddenGroup.Fields = [...hiddenGroup.Fields, ...shownGroup.Fields.map((f) => ({ ...f, Enable: false }))];
 							shownGroup.Fields = [];
 						}
 
 						this.editView = customizeView;
 						this.lastViewType = value.Layout.View.Type || null;
-					}
-					else {
+					} else {
 						// case config
 						const groupValue = this.groupValue.map((group) => {
 							if (group.Name == 'Hidden') {
@@ -1383,7 +1367,7 @@ Segment change:
 		}
 	}
 
-	submitAttempt = false; 
+	submitAttempt = false;
 	loadDataCheckFilter(isScrollLoad = false, event = null) {
 		if (this.submitAttempt) {
 			return Promise.resolve();
@@ -1430,7 +1414,6 @@ Segment change:
 			delete this.query._AdvanceConfig;
 		}
 		if (this.pageProvider && !this.pageConfig.isEndOfData) {
-
 			return this.env
 				.showLoading('Please wait for a few moments', this.pageProvider.read(query, this.pageConfig.forceLoadData))
 				.then((result: any) => {
@@ -1703,26 +1686,66 @@ Segment change:
 			if (newViewIndex == -1) {
 				this.view.activeView = { Name: viewName, Type: viewType, From: '', Sort: [sortValue] };
 				this.nav();
-				
-			}else {
-				
-			if (this.viewConfig) {
-				let activeView = this.viewConfig.ViewConfig.Views.find((d) => {
-					return d.Layout.View.Name == this.view.activeView.Name && d.Layout.View.Type == this.view.activeView.Type && d.Sort[0] == this.view.activeView.Sort[0];
-				});
+			} else {
+				if (this.viewConfig) {
+					let activeView = this.viewConfig.ViewConfig.Views.find((d) => {
+						return d.Layout.View.Name == this.view.activeView.Name && d.Layout.View.Type == this.view.activeView.Type && d.Sort[0] == this.view.activeView.Sort[0];
+					});
 
-				if (activeView) {
-					let groupByInBoard: any = {
-						IDProject: parseInt(this.id),
-						ViewConfig: '',
-						ActiveView: this.view.activeView,
-					};
-					groupByInBoard.ViewConfig = this.viewConfig.ViewConfig.Views;
-					groupByInBoard.Id = this.viewConfig.Id;
-					this.groupByConfig = groupByInBoard;
+					if (activeView) {
+						let groupByInBoard: any = {
+							IDProject: parseInt(this.id),
+							ViewConfig: '',
+							ActiveView: this.view.activeView,
+						};
+						groupByInBoard.ViewConfig = this.viewConfig.ViewConfig.Views;
+						groupByInBoard.Id = this.viewConfig.Id;
+						this.groupByConfig = groupByInBoard;
+					} else {
+						const jsonSpace = JSON.parse(this.space.activeSpace.ViewConfig) || {};
+						let configSpace = jsonSpace.Views.map((item) => {
+							const fields = item.Fields ?? [{ Code: '', Name: '', Icon: '', Color: '', Sort: '' }];
+							const filter = Array.isArray(item?.Filter) ? item.Filter.filter((f) => f && Object.keys(f).length > 0) : [];
+							return {
+								Layout: {
+									View: {
+										Name: item.Layout.View.Name,
+										Type: item.Layout.View.Type,
+										Icon: '',
+										Color: '',
+										IsPinned: item.Layout.View.IsPinned || false,
+										IsDefault: item.Layout.View.IsDefault || false,
+										IsActive: item.Layout.View.IsActive || false,
+									},
+									Card: {
+										IsStackFields: item?.Layout?.Card?.IsStackFields || false,
+										IsEmptyFields: item?.Layout?.Card?.IsEmptyFields || false,
+										IsCollapseEmptyColumns: item?.Layout?.Card?.IsCollapseEmptyColumns || false,
+										IsColorColumns: item?.Layout?.Card?.IsColorColumns || false,
+										Size: item?.Layout?.Card?.Size || 'Medium',
+									},
+								},
+								Fields: fields,
+								GroupBy: {
+									Group1: { Code: item?.GroupBy?.Group1?.Code || '', Sort: item?.GroupBy?.Group1?.Sort || '' },
+									Group2: { Code: item?.GroupBy?.Group2?.Code || '', Sort: item?.GroupBy?.Group2?.Sort || '' },
+								},
+								Filter: filter,
+								Sort: [item.Sort[0]],
+							};
+						});
+						let groupBySpace: any = {
+							Id: this.space.Id,
+							IDProject: parseInt(this.id),
+							SpaceView: this.view.activeView.Name,
+							ViewConfig: configSpace,
+							ActiveView: this.view.activeView,
+						};
+						this.groupByConfig = groupBySpace;
+					}
 				} else {
 					const jsonSpace = JSON.parse(this.space.activeSpace.ViewConfig) || {};
-					let configSpace = jsonSpace.Views.map((item) => {
+					let configSpace = jsonSpace.Views.map((item: any) => {
 						const fields = item.Fields ?? [{ Code: '', Name: '', Icon: '', Color: '', Sort: '' }];
 						const filter = Array.isArray(item?.Filter) ? item.Filter.filter((f) => f && Object.keys(f).length > 0) : [];
 						return {
@@ -1741,7 +1764,7 @@ Segment change:
 									IsEmptyFields: item?.Layout?.Card?.IsEmptyFields || false,
 									IsCollapseEmptyColumns: item?.Layout?.Card?.IsCollapseEmptyColumns || false,
 									IsColorColumns: item?.Layout?.Card?.IsColorColumns || false,
-									Size: item?.Layout?.Card?.Size || 'Medium',
+									Size: 'Medium',
 								},
 							},
 							Fields: fields,
@@ -1753,6 +1776,7 @@ Segment change:
 							Sort: [item.Sort[0]],
 						};
 					});
+
 					let groupBySpace: any = {
 						Id: this.space.Id,
 						IDProject: parseInt(this.id),
@@ -1762,52 +1786,8 @@ Segment change:
 					};
 					this.groupByConfig = groupBySpace;
 				}
-			} else {
-				const jsonSpace = JSON.parse(this.space.activeSpace.ViewConfig) || {};
-				let configSpace = jsonSpace.Views.map((item: any) => {
-					const fields = item.Fields ?? [{ Code: '', Name: '', Icon: '', Color: '', Sort: '' }];
-					const filter = Array.isArray(item?.Filter) ? item.Filter.filter((f) => f && Object.keys(f).length > 0) : [];
-					return {
-						Layout: {
-							View: {
-								Name: item.Layout.View.Name,
-								Type: item.Layout.View.Type,
-								Icon: '',
-								Color: '',
-								IsPinned: item.Layout.View.IsPinned || false,
-								IsDefault: item.Layout.View.IsDefault || false,
-								IsActive: item.Layout.View.IsActive || false,
-							},
-							Card: {
-								IsStackFields: item?.Layout?.Card?.IsStackFields || false,
-								IsEmptyFields: item?.Layout?.Card?.IsEmptyFields || false,
-								IsCollapseEmptyColumns: item?.Layout?.Card?.IsCollapseEmptyColumns || false,
-								IsColorColumns: item?.Layout?.Card?.IsColorColumns || false,
-								Size: 'Medium',
-							},
-						},
-						Fields: fields,
-						GroupBy: {
-							Group1: { Code: item?.GroupBy?.Group1?.Code || '', Sort: item?.GroupBy?.Group1?.Sort || '' },
-							Group2: { Code: item?.GroupBy?.Group2?.Code || '', Sort: item?.GroupBy?.Group2?.Sort || '' },
-						},
-						Filter: filter,
-						Sort: [item.Sort[0]],
-					};
-				});
-
-				let groupBySpace: any = {
-					Id: this.space.Id,
-					IDProject: parseInt(this.id),
-					SpaceView: this.view.activeView.Name,
-					ViewConfig: configSpace,
-					ActiveView: this.view.activeView,
-				};
-				this.groupByConfig = groupBySpace;
+				this.loadDataCheckFilter();
 			}
-			this.loadDataCheckFilter();
-			}
-
 		}
 	}
 }

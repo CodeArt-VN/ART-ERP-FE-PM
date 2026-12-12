@@ -1,5 +1,5 @@
-import { ChangeDetectorRef, Component, ViewEncapsulation } from '@angular/core';
-import { NavController, ModalController, AlertController, LoadingController, PopoverController } from '@ionic/angular';
+import { ChangeDetectorRef, Component, ViewEncapsulation, ChangeDetectionStrategy } from '@angular/core';
+import { NavController, ModalController, AlertController, LoadingController, PopoverController } from '@ionic/angular/lazy';
 import { EnvService } from 'src/app/services/core/env.service';
 import { PageBase } from 'src/app/page-base';
 import { PM_SpaceProvider } from 'src/app/services/static/services.service';
@@ -14,6 +14,7 @@ import { lib } from 'src/app/services/static/global-functions';
 	selector: 'app-space-detail',
 	templateUrl: 'space-detail.page.html',
 	styleUrls: ['space-detail.page.scss'],
+	changeDetection: ChangeDetectionStrategy.Eager,
 	standalone: false,
 })
 export class SpaceDetailPage extends PageBase {
@@ -218,9 +219,7 @@ export class SpaceDetailPage extends PageBase {
 
 	private getNextStatusSort(type: string) {
 		const groups = (<FormArray>this.formGroup.controls.SpaceStatus)?.controls || [];
-		const sorts = groups
-			.filter((g: FormGroup) => g.get('Type').value == type)
-			.map((g: FormGroup) => Number(g.get('Sort').value) || 0);
+		const sorts = groups.filter((g: any) => g.get('Type').value == type).map((g: any) => Number(g.get('Sort').value) || 0);
 
 		return sorts.length ? Math.max(...sorts) + 1 : 1;
 	}
