@@ -29,14 +29,8 @@
 	</app-toolbar>
 </ion-header>
 <ion-content [fullscreen]="true" appScrollbarTheme appPrintFix class="A4 left" [ngClass]="{withFeature: pageConfig.isShowFeature}">
-	<ion-fab
-		*ngIf="pageConfig.isShowFeature"
-		[ngClass]="{withSearch: pageConfig.isShowSearch, 'ion-hide-md-down' : pageConfig.isSubActive}"
-		class="feature no-print"
-		vertical="top"
-		horizontal="start"
-		slot="fixed"
-	>
+	@if (pageConfig.isShowFeature) {
+	<ion-fab [ngClass]="{withSearch: pageConfig.isShowSearch, 'ion-hide-md-down' : pageConfig.isSubActive}" class="feature no-print" vertical="top" horizontal="start" slot="fixed">
 		<ion-list>
 			<ion-list-header lines="full">
 				<ion-label color="dark">{{'Project' | translate}}</ion-label>
@@ -44,29 +38,37 @@
 		</ion-list>
 		<ion-list>
 			<div class="table">
-				<div *ngFor="let i of itemsView; let j = index;" class="row" [ngClass]="{selected: i.checked}">
+				@for (i of itemsView; track i; let j = $index) {
+				<div class="row" [ngClass]="{selected: i.checked}">
 					<div [ngClass]="i.HasChild? ('bold ') : ('')" class="col-name cell">
-						<ng-container *ngFor="let w of i.levels; let k = index;"><span class="spacing" *ngIf="k>0"></span></ng-container>
+						@for (w of i.levels; track w; let k = $index) { @if (k>0) {
+						<span class="spacing"></span>
+						} } @if (i.HasChild) {
 						<ion-icon
 							(click)="toggleRow(itemsState, i, true);"
 							class="min-btn clickable"
 							[name]="!i.showdetail? 'chevron-forward-outline':'chevron-down-outline'"
-							*ngIf="i.HasChild"
 						></ion-icon>
-						<ion-icon class="min-btn clickable" [name]="''" *ngIf="!i.HasChild"></ion-icon>
+						} @if (!i.HasChild) {
+						<ion-icon class="min-btn clickable" [name]="''"></ion-icon>
+						}
 						<ion-icon class="min-btn" [name]="i.Icon"></ion-icon>
 						<ion-text class="clickable" [color]="i.Color" (click)="loadTaskTodo(i)">{{i.Name}}</ion-text>
 					</div>
 				</div>
+				}
 			</div>
 		</ion-list>
 	</ion-fab>
+	}
 
 	<div style="overflow: auto">
-		<section class="sheet rpt" *ngIf="list4Column.length > 0">
+		@if (list4Column.length > 0) {
+		<section class="sheet rpt">
 			<ion-grid>
 				<ion-row>
-					<ion-col size="6" size-sm="6" size-md="6" size-xl="6" *ngIf="!isCollapsed">
+					@if (!isCollapsed) {
+					<ion-col size="6" size-sm="6" size-md="6" size-xl="6">
 						<ion-card class="box">
 							<ion-card-header>
 								<ion-card-title [color]="priorityHigh.Color">
@@ -77,29 +79,32 @@
 								<div class="table-contain">
 									<section class="table">
 										<ion-reorder-group [disabled]="isDisabled" (ionItemReorder)="doReorder($event, formGroup.get('ListPriorityHigh')['controls'])">
-											<ng-container *ngFor="let g of  $any(formGroup.get('ListPriorityHigh')).controls; let idx = index;">
-												<ng-container [formGroup]="g">
-													<div class="row">
-														<div class="col-id cell">{{idx+1}}</div>
-														<div class="col-name cell" (click)="showActionModal(g)">
-															<ion-text class="text"> {{g.get('Name').value}} </ion-text>
-															<ion-text class="text" *ngIf="g.get('Remark').value">
-																<small>{{g.get('Remark').value}}</small>
-															</ion-text>
-														</div>
-														<div class="col-reorder cell">
-															<ion-reorder slot="end"></ion-reorder>
-														</div>
+											@for (g of $any(formGroup.get('ListPriorityHigh')).controls; track g; let idx = $index) {
+											<ng-container [formGroup]="g">
+												<div class="row">
+													<div class="col-id cell">{{idx+1}}</div>
+													<div class="col-name cell" (click)="showActionModal(g)">
+														<ion-text class="text"> {{g.get('Name').value}} </ion-text>
+														@if (g.get('Remark').value) {
+														<ion-text class="text">
+															<small>{{g.get('Remark').value}}</small>
+														</ion-text>
+														}
 													</div>
-												</ng-container>
+													<div class="col-reorder cell">
+														<ion-reorder slot="end"></ion-reorder>
+													</div>
+												</div>
 											</ng-container>
+											}
 										</ion-reorder-group>
 									</section>
 								</div>
 							</ion-card-content>
 						</ion-card>
 					</ion-col>
-					<ion-col size="6" size-sm="6" size-md="6" size-xl="6" *ngIf="!isCollapsed">
+					} @if (!isCollapsed) {
+					<ion-col size="6" size-sm="6" size-md="6" size-xl="6">
 						<ion-card class="box">
 							<ion-card-header>
 								<ion-card-title [color]="priorityMedium.Color">
@@ -110,30 +115,34 @@
 								<div class="table-contain">
 									<section class="table">
 										<ion-reorder-group [disabled]="isDisabled" (ionItemReorder)="doReorder($event, formGroup.get('ListPriorityMedium')['controls'])">
-											<ng-container *ngFor="let g of $any(formGroup.get('ListPriorityMedium')).controls; let idx = index;">
-												<ng-container [formGroup]="g">
-													<div class="row">
-														<div class="col-id cell">{{idx+1}}</div>
-														<div class="col-name cell" (click)="showActionModal(g)">
-															<ion-text class="text"> {{g.get('Name').value}} </ion-text>
-															<ion-text class="text" *ngIf="g.get('Remark').value">
-																<small>{{g.get('Remark').value}}</small>
-															</ion-text>
-														</div>
-														<div class="col-reorder cell">
-															<ion-reorder slot="end"></ion-reorder>
-														</div>
+											@for (g of $any(formGroup.get('ListPriorityMedium')).controls; track g; let idx = $index) {
+											<ng-container [formGroup]="g">
+												<div class="row">
+													<div class="col-id cell">{{idx+1}}</div>
+													<div class="col-name cell" (click)="showActionModal(g)">
+														<ion-text class="text"> {{g.get('Name').value}} </ion-text>
+														@if (g.get('Remark').value) {
+														<ion-text class="text">
+															<small>{{g.get('Remark').value}}</small>
+														</ion-text>
+														}
 													</div>
-												</ng-container>
+													<div class="col-reorder cell">
+														<ion-reorder slot="end"></ion-reorder>
+													</div>
+												</div>
 											</ng-container>
+											}
 										</ion-reorder-group>
 									</section>
 								</div>
 							</ion-card-content>
 						</ion-card>
 					</ion-col>
+					}
 				</ion-row>
-				<ion-row *ngIf="!isCollapsed">
+				@if (!isCollapsed) {
+				<ion-row>
 					<ion-col size="6" size-sm="6" size-md="6" size-xl="6">
 						<ion-card class="box">
 							<ion-card-header>
@@ -145,22 +154,24 @@
 								<div class="table-contain">
 									<section class="table">
 										<ion-reorder-group [disabled]="isDisabled" (ionItemReorder)="doReorder($event, formGroup.get('ListPriorityLow')['controls'])">
-											<ng-container *ngFor="let g of $any(formGroup.get('ListPriorityLow')).controls; let idx = index;">
-												<ng-container [formGroup]="g">
-													<div class="row">
-														<div class="col-id cell">{{idx+1}}</div>
-														<div class="col-name cell" (click)="showActionModal(g)">
-															<ion-text class="text"> {{g.get('Name').value}} </ion-text>
-															<ion-text class="text" *ngIf="g.get('Remark').value">
-																<small>{{g.get('Remark').value}}</small>
-															</ion-text>
-														</div>
-														<div class="col-reorder cell">
-															<ion-reorder slot="end"></ion-reorder>
-														</div>
+											@for (g of $any(formGroup.get('ListPriorityLow')).controls; track g; let idx = $index) {
+											<ng-container [formGroup]="g">
+												<div class="row">
+													<div class="col-id cell">{{idx+1}}</div>
+													<div class="col-name cell" (click)="showActionModal(g)">
+														<ion-text class="text"> {{g.get('Name').value}} </ion-text>
+														@if (g.get('Remark').value) {
+														<ion-text class="text">
+															<small>{{g.get('Remark').value}}</small>
+														</ion-text>
+														}
 													</div>
-												</ng-container>
+													<div class="col-reorder cell">
+														<ion-reorder slot="end"></ion-reorder>
+													</div>
+												</div>
 											</ng-container>
+											}
 										</ion-reorder-group>
 									</section>
 								</div>
@@ -178,22 +189,24 @@
 								<div class="table-contain">
 									<section class="table">
 										<ion-reorder-group [disabled]="isDisabled" (ionItemReorder)="doReorder($event, formGroup.get('ListPriorityNot')['controls'])">
-											<ng-container *ngFor="let g of $any(formGroup.get('ListPriorityNot')).controls; let idx = index;">
-												<ng-container [formGroup]="g">
-													<div class="row">
-														<div class="col-id cell">{{idx+1}}</div>
-														<div class="col-name cell" (click)="showActionModal(g)">
-															<ion-text class="text"> {{g.get('Name').value}} </ion-text>
-															<ion-text class="text" *ngIf="g.get('Remark').value">
-																<small>{{g.get('Remark').value}}</small>
-															</ion-text>
-														</div>
-														<div class="col-reorder cell">
-															<ion-reorder slot="end"></ion-reorder>
-														</div>
+											@for (g of $any(formGroup.get('ListPriorityNot')).controls; track g; let idx = $index) {
+											<ng-container [formGroup]="g">
+												<div class="row">
+													<div class="col-id cell">{{idx+1}}</div>
+													<div class="col-name cell" (click)="showActionModal(g)">
+														<ion-text class="text"> {{g.get('Name').value}} </ion-text>
+														@if (g.get('Remark').value) {
+														<ion-text class="text">
+															<small>{{g.get('Remark').value}}</small>
+														</ion-text>
+														}
 													</div>
-												</ng-container>
+													<div class="col-reorder cell">
+														<ion-reorder slot="end"></ion-reorder>
+													</div>
+												</div>
 											</ng-container>
+											}
 										</ion-reorder-group>
 									</section>
 								</div>
@@ -201,8 +214,8 @@
 						</ion-card>
 					</ion-col>
 				</ion-row>
-
-				<ion-row *ngIf="isCollapsed">
+				} @if (isCollapsed) {
+				<ion-row>
 					<ion-col size="12" size-sm="12" size-md="12" size-xl="12">
 						<ion-card class="box">
 							<ion-card-header>
@@ -214,22 +227,24 @@
 								<div class="table-contain">
 									<section class="table">
 										<ion-reorder-group [disabled]="isDisabled" (ionItemReorder)="doReorder($event, formGroup.get('ListPriorityHigh')['controls'])">
-											<ng-container *ngFor="let g of $any(formGroup.get('ListPriorityHigh')).controls; let idx = index;">
-												<ng-container [formGroup]="g">
-													<div class="row">
-														<div class="col-id cell">{{idx+1}}</div>
-														<div class="col-name cell" (click)="showActionModal(g)">
-															<ion-text class="text"> {{g.get('Name').value}} </ion-text>
-															<ion-text class="text" *ngIf="g.get('Remark').value">
-																<small>{{g.get('Remark').value}}</small>
-															</ion-text>
-														</div>
-														<div class="col-reorder cell">
-															<ion-reorder slot="end"></ion-reorder>
-														</div>
+											@for (g of $any(formGroup.get('ListPriorityHigh')).controls; track g; let idx = $index) {
+											<ng-container [formGroup]="g">
+												<div class="row">
+													<div class="col-id cell">{{idx+1}}</div>
+													<div class="col-name cell" (click)="showActionModal(g)">
+														<ion-text class="text"> {{g.get('Name').value}} </ion-text>
+														@if (g.get('Remark').value) {
+														<ion-text class="text">
+															<small>{{g.get('Remark').value}}</small>
+														</ion-text>
+														}
 													</div>
-												</ng-container>
+													<div class="col-reorder cell">
+														<ion-reorder slot="end"></ion-reorder>
+													</div>
+												</div>
 											</ng-container>
+											}
 										</ion-reorder-group>
 									</section>
 								</div>
@@ -245,22 +260,24 @@
 								<div class="table-contain">
 									<section class="table">
 										<ion-reorder-group [disabled]="isDisabled" (ionItemReorder)="doReorder($event, formGroup.get('ListPriorityMedium')['controls'])">
-											<ng-container *ngFor="let g of $any(formGroup.get('ListPriorityMedium')).controls; let idx = index;">
-												<ng-container [formGroup]="g">
-													<div class="row">
-														<div class="col-id cell">{{idx+1}}</div>
-														<div class="col-name cell" (click)="showActionModal(g)">
-															<ion-text class="text"> {{g.get('Name').value}} </ion-text>
-															<ion-text class="text" *ngIf="g.get('Remark').value">
-																<small>{{g.get('Remark').value}}</small>
-															</ion-text>
-														</div>
-														<div class="col-reorder cell">
-															<ion-reorder slot="end"></ion-reorder>
-														</div>
+											@for (g of $any(formGroup.get('ListPriorityMedium')).controls; track g; let idx = $index) {
+											<ng-container [formGroup]="g">
+												<div class="row">
+													<div class="col-id cell">{{idx+1}}</div>
+													<div class="col-name cell" (click)="showActionModal(g)">
+														<ion-text class="text"> {{g.get('Name').value}} </ion-text>
+														@if (g.get('Remark').value) {
+														<ion-text class="text">
+															<small>{{g.get('Remark').value}}</small>
+														</ion-text>
+														}
 													</div>
-												</ng-container>
+													<div class="col-reorder cell">
+														<ion-reorder slot="end"></ion-reorder>
+													</div>
+												</div>
 											</ng-container>
+											}
 										</ion-reorder-group>
 									</section>
 								</div>
@@ -276,22 +293,24 @@
 								<div class="table-contain">
 									<section class="table">
 										<ion-reorder-group [disabled]="isDisabled" (ionItemReorder)="doReorder($event, formGroup.get('ListPriorityLow')['controls'])">
-											<ng-container *ngFor="let g of $any(formGroup.get('ListPriorityLow')).controls; let idx = index;">
-												<ng-container [formGroup]="g">
-													<div class="row">
-														<div class="col-id cell">{{idx+1}}</div>
-														<div class="col-name cell" (click)="showActionModal(g)">
-															<ion-text class="text"> {{g.get('Name').value}} </ion-text>
-															<ion-text class="text" *ngIf="g.get('Remark').value">
-																<small>{{g.get('Remark').value}}</small>
-															</ion-text>
-														</div>
-														<div class="col-reorder cell">
-															<ion-reorder slot="end"></ion-reorder>
-														</div>
+											@for (g of $any(formGroup.get('ListPriorityLow')).controls; track g; let idx = $index) {
+											<ng-container [formGroup]="g">
+												<div class="row">
+													<div class="col-id cell">{{idx+1}}</div>
+													<div class="col-name cell" (click)="showActionModal(g)">
+														<ion-text class="text"> {{g.get('Name').value}} </ion-text>
+														@if (g.get('Remark').value) {
+														<ion-text class="text">
+															<small>{{g.get('Remark').value}}</small>
+														</ion-text>
+														}
 													</div>
-												</ng-container>
+													<div class="col-reorder cell">
+														<ion-reorder slot="end"></ion-reorder>
+													</div>
+												</div>
 											</ng-container>
+											}
 										</ion-reorder-group>
 									</section>
 								</div>
@@ -307,22 +326,24 @@
 								<div class="table-contain">
 									<section class="table">
 										<ion-reorder-group [disabled]="isDisabled" (ionItemReorder)="doReorder($event, formGroup.get('ListPriorityNot')['controls'])">
-											<ng-container *ngFor="let g of $any(formGroup.get('ListPriorityNot')).controls; let idx = index;">
-												<ng-container [formGroup]="g">
-													<div class="row">
-														<div class="col-id cell">{{idx+1}}</div>
-														<div class="col-name cell" (click)="showActionModal(g)">
-															<ion-text class="text"> {{g.get('Name').value}} </ion-text>
-															<ion-text class="text" *ngIf="g.get('Remark').value">
-																<small>{{g.get('Remark').value}}</small>
-															</ion-text>
-														</div>
-														<div class="col-reorder cell">
-															<ion-reorder slot="end"></ion-reorder>
-														</div>
+											@for (g of $any(formGroup.get('ListPriorityNot')).controls; track g; let idx = $index) {
+											<ng-container [formGroup]="g">
+												<div class="row">
+													<div class="col-id cell">{{idx+1}}</div>
+													<div class="col-name cell" (click)="showActionModal(g)">
+														<ion-text class="text"> {{g.get('Name').value}} </ion-text>
+														@if (g.get('Remark').value) {
+														<ion-text class="text">
+															<small>{{g.get('Remark').value}}</small>
+														</ion-text>
+														}
 													</div>
-												</ng-container>
+													<div class="col-reorder cell">
+														<ion-reorder slot="end"></ion-reorder>
+													</div>
+												</div>
 											</ng-container>
+											}
 										</ion-reorder-group>
 									</section>
 								</div>
@@ -330,8 +351,10 @@
 						</ion-card>
 					</ion-col>
 				</ion-row>
+				}
 			</ion-grid>
 		</section>
+		}
 	</div>
 	<app-page-message [itemsLength]="list4Column.length > 0 ? 1: 0 " [showSpinner]="pageConfig.showSpinner"></app-page-message>
 </ion-content>

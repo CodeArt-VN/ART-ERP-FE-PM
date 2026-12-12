@@ -27,7 +27,7 @@
           <app-form-control
             [field]="{id: 'Sort', label: 'Sort', type: 'number', form: formGroup }"
             (onInputChange)="saveChange()"
-          >
+            >
           </app-form-control> -->
 				</ion-col>
 
@@ -48,7 +48,9 @@
 		<div slot="end">
 			<ion-button fill="outline" color="warning" (click)="closeModal()"> {{'Cancel' | translate}} </ion-button>
 			<ion-button [strong]="true" (click)="saveStatus()"> {{'Save' | translate}} </ion-button>
-			<ion-button [strong]="true" *ngIf="!item.Id" (click)="saveAndApplyStatus()"> {{'Save and apply' | translate}} </ion-button>
+			@if (!item.Id) {
+			<ion-button [strong]="true" (click)="saveAndApplyStatus()"> {{'Save and apply' | translate}} </ion-button>
+			}
 		</div>
 	</ion-toolbar>
 </ion-footer>

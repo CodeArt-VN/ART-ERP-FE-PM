@@ -1,5 +1,5 @@
-import { Component, EventEmitter, Input, Output, SimpleChanges, ViewEncapsulation } from '@angular/core';
-import { NavController, ModalController, AlertController, LoadingController, PopoverController } from '@ionic/angular';
+import { Component, EventEmitter, Input, Output, SimpleChanges, ViewEncapsulation, ChangeDetectionStrategy } from '@angular/core';
+import { NavController, ModalController, AlertController, LoadingController, PopoverController } from '@ionic/angular/lazy';
 import { EnvService } from 'src/app/services/core/env.service';
 import { BRA_BranchProvider, PM_TaskProvider } from 'src/app/services/static/services.service';
 import { Location } from '@angular/common';
@@ -11,6 +11,7 @@ import { lib } from 'src/app/services/static/global-functions';
 	selector: 'app-list',
 	templateUrl: 'list.component.html',
 	styleUrls: ['list.component.scss'],
+	changeDetection: ChangeDetectionStrategy.Eager,
 	standalone: false,
 })
 export class ListComponent extends PageBase {
@@ -18,7 +19,7 @@ export class ListComponent extends PageBase {
 	@Input() page: any;
 	@Input() statusList: any;
 	@Input() typeList: any;
-	
+
 	itemsState: any = [];
 	itemsView = [];
 	isAllRowOpened = true;
@@ -32,7 +33,7 @@ export class ListComponent extends PageBase {
 		public loadingController: LoadingController,
 		public env: EnvService,
 		public navCtrl: NavController,
-		public location: Location,
+		public location: Location
 	) {
 		super();
 	}
@@ -63,10 +64,10 @@ export class ListComponent extends PageBase {
 		super.loadedData(event);
 	}
 	@Output() loadMoreDataList = new EventEmitter();
-	loadMoreData(event: any){
+	loadMoreData(event: any) {
 		this.loadMoreDataList.emit(event);
 	}
-	
+
 	toggleRowAll() {
 		this.isAllRowOpened = !this.isAllRowOpened;
 		this.itemsState.forEach((i) => {
@@ -79,5 +80,4 @@ export class ListComponent extends PageBase {
 	onOpenTask(task) {
 		this.openTask.emit(task);
 	}
-
 }

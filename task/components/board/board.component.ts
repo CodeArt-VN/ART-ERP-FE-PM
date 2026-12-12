@@ -1,5 +1,5 @@
-import { Component, EventEmitter, Input, OnInit, Output, SecurityContext, ViewChild, ViewEncapsulation } from '@angular/core';
-import { NavController, ModalController, AlertController, LoadingController, PopoverController } from '@ionic/angular';
+import { Component, EventEmitter, Input, OnInit, Output, SecurityContext, ViewChild, ViewEncapsulation, ChangeDetectionStrategy } from '@angular/core';
+import { NavController, ModalController, AlertController, LoadingController, PopoverController } from '@ionic/angular/lazy';
 import { EnvService } from 'src/app/services/core/env.service';
 import { BRA_BranchProvider, PM_SpaceProvider, PM_TaskLinkProvider, PM_TaskProvider, PM_ViewProvider } from 'src/app/services/static/services.service';
 import { Location } from '@angular/common';
@@ -12,6 +12,7 @@ declare var kanban: any;
 	selector: 'app-board',
 	templateUrl: 'board.component.html',
 	styleUrls: ['board.component.scss'],
+	changeDetection: ChangeDetectionStrategy.Eager,
 	standalone: false,
 })
 export class BoardComponent implements OnInit {

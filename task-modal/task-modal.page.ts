@@ -1,5 +1,5 @@
-import { Component, ChangeDetectorRef, SecurityContext, Type } from '@angular/core';
-import { NavController, ModalController, NavParams, LoadingController, AlertController } from '@ionic/angular';
+import { Component, ChangeDetectorRef, SecurityContext, Type, ChangeDetectionStrategy } from '@angular/core';
+import { NavController, ModalController, NavParams, LoadingController, AlertController } from '@ionic/angular/lazy';
 import { PageBase } from 'src/app/page-base';
 import { ActivatedRoute } from '@angular/router';
 import { EnvService } from 'src/app/services/core/env.service';
@@ -15,6 +15,7 @@ import { DomSanitizer } from '@angular/platform-browser';
 	selector: 'app-task-modal',
 	templateUrl: './task-modal.page.html',
 	styleUrls: ['./task-modal.page.scss'],
+	changeDetection: ChangeDetectionStrategy.Eager,
 	standalone: false,
 })
 export class TaskModalPage extends PageBase {
@@ -160,7 +161,7 @@ export class TaskModalPage extends PageBase {
 			if (this.item.Duration) this.formGroup.controls.Duration.markAsDirty();
 			if (this.item.DurationPlan) this.formGroup.controls.DurationPlan.markAsDirty();
 			if (this.item.Deadline) this.formGroup.controls.Deadline.markAsDirty();
-			
+
 			if (this.item.IDOwner || this.item._Staff) {
 				this.formGroup.controls.IDOwner.setValue(this.item._Staff?.Id || this.item.IDOwner);
 				this.formGroup.controls.IDOwner.markAsDirty();
