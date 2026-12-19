@@ -3,7 +3,7 @@ import { Component, EventEmitter, Input, OnDestroy, OnInit, Output, ChangeDetect
 import { EnvService } from 'src/app/services/core/env.service';
 import { PM_TaskProvider } from 'src/app/services/static/services.service';
 import { TranslateService } from '@ngx-translate/core';
-import { toggleColumnFlag } from '../../task-board-fields.util';
+import { sortAxisDefs, sortCatalogBySortField, toggleColumnFlag } from '../../task-board-fields.util';
 
 export interface BoardColumnDef {
 	id: string;
@@ -114,8 +114,8 @@ export class BoardComponent implements OnInit, OnDestroy {
 				const code = parseInt(i.Code, 10);
 				return { ...i, Code: Number.isFinite(code) ? code : i.Code };
 			});
-			this.dataSources.Priority = priorityData;
-			this.dataSources.Type = values[1] || [];
+			this.dataSources.Priority = sortCatalogBySortField(priorityData);
+			this.dataSources.Type = sortCatalogBySortField(values[1] || []);
 			this.dataSources.Status = this.sortSpaceStatus(this.statusList || []);
 			this.priorityMap.clear();
 			priorityData.forEach((p: any) => this.priorityMap.set(String(p.Code), p));
@@ -200,7 +200,7 @@ export class BoardComponent implements OnInit, OnDestroy {
 		const colDefs = this.buildAxisDefs(this.group1Selected, this.group1Order);
 		const rowDefs = this.hasSwimlanes
 			? this.buildAxisDefs(this.group2Selected!, this.group2Order)
-			: [{ id: 'none', label: '', icon: '', tint: 'var(--ion-color-medium)', tintRgb: 'var(--ion-color-medium-rgb)', ink: 'var(--ion-color-medium-shade)' }];
+			: [{ id: 'none', label: '', icon: '', tint: 'var(--ion-color-medium)', tintRgb: 'var(--ion-color-medium-rgb)', ink: 'var(--ion-color-medium-shade)', sort: null, typeOrder: null }];
 
 		const cellMap = new Map<string, any[]>();
 		colDefs.forEach((c) => {
@@ -221,6 +221,8 @@ export class BoardComponent implements OnInit, OnDestroy {
 						tint: fallback.tint,
 						tintRgb: fallback.tintRgb,
 						ink: fallback.ink,
+						sort: null,
+						typeOrder: null,
 					});
 				}
 				if (this.hasSwimlanes && !rowDefs.some((r) => r.id === rowId) && rowId) {
@@ -231,6 +233,8 @@ export class BoardComponent implements OnInit, OnDestroy {
 						tint: fallback.tint,
 						tintRgb: fallback.tintRgb,
 						ink: fallback.ink,
+						sort: null,
+						typeOrder: null,
 					});
 				}
 				const safeCol = colDefs.some((c) => c.id === colId) ? colId : colDefs[0]?.id;
@@ -293,11 +297,16 @@ export class BoardComponent implements OnInit, OnDestroy {
 		this.refreshDropListIds();
 	}
 
-	private buildAxisDefs(field: string, order: string | null): { id: string; label: string; icon: string; tint: string; tintRgb: string; ink: string }[] {
-		let defs: { id: string; label: string; icon: string; tint: string; tintRgb: string; ink: string }[] = [];
+	private buildAxisDefs(
+		field: string,
+		order: string | null
+	): { id: string; label: string; icon: string; tint: string; tintRgb: string; ink: string; sort: number | null; typeOrder: number | null }[] {
+		let defs: { id: string; label: string; icon: string; tint: string; tintRgb: string; ink: string; sort: number | null; typeOrder: number | null }[] = [];
 		if (['Priority', 'Type', 'Status'].includes(field) && this.dataSources[field]?.length) {
 			defs = this.dataSources[field].map((i: any) => {
 				const resolved = this.resolveAxisColor(i.Color);
+				const sortNum = Number(i.Sort);
+				const typeIndex = field === 'Status' ? this.statusTypeOrder.indexOf(i.Type) : -1;
 				return {
 					id: String(i.Code),
 					label: this.translateLabel(String(i.Name ?? i.Code)),
@@ -305,6 +314,8 @@ export class BoardComponent implements OnInit, OnDestroy {
 					tint: resolved.tint,
 					tintRgb: resolved.tintRgb,
 					ink: resolved.ink,
+					sort: Number.isFinite(sortNum) ? sortNum : null,
+					typeOrder: field === 'Status' ? (typeIndex === -1 ? this.statusTypeOrder.length : typeIndex) : null,
 				};
 			});
 		} else {
@@ -320,6 +331,8 @@ export class BoardComponent implements OnInit, OnDestroy {
 				}
 				seen.add(id);
 				const resolved = field === 'Priority' ? this.resolvePriorityColor(id) : this.resolveAxisColor('primary');
+				const catalog = (this.dataSources[field] || []).find((row: any) => String(row?.Code) === id);
+				const sortNum = Number(catalog?.Sort);
 				defs.push({
 					id,
 					label: this.translateLabel(id),
@@ -327,16 +340,13 @@ export class BoardComponent implements OnInit, OnDestroy {
 					tint: resolved.tint,
 					tintRgb: resolved.tintRgb,
 					ink: resolved.ink,
+					sort: Number.isFinite(sortNum) ? sortNum : null,
+					typeOrder: null,
 				});
 			});
 		}
 
-		if (order === 'asc') {
-			defs.sort((a, b) => a.label.localeCompare(b.label));
-		} else if (order === 'desc') {
-			defs.sort((a, b) => b.label.localeCompare(a.label));
-		}
-		return defs;
+		return sortAxisDefs(defs, order);
 	}
 
 	cellKey(rowId: string, columnId: string) {

@@ -39,3 +39,47 @@ export function toggleColumnFlag(map: Record<string, boolean> = {}, columnId: st
 		[columnId]: !map?.[columnId],
 	};
 }
+
+function toFiniteNumber(value: any): number | null {
+	if (value === null || value === undefined || value === '') {
+		return null;
+	}
+	const n = Number(value);
+	return Number.isFinite(n) ? n : null;
+}
+
+/** Catalog rows (Status / Priority / Type) keep workflow Sort, not display Name. */
+export function sortCatalogBySortField(rows: any[] = []) {
+	return [...(rows || [])].sort((a, b) => (toFiniteNumber(a?.Sort) ?? 0) - (toFiniteNumber(b?.Sort) ?? 0));
+}
+
+export interface AxisSortDef {
+	label: string;
+	sort?: number | null;
+	typeOrder?: number | null;
+}
+
+/**
+ * Customize Horizontal/Vertical order: catalog Sort (and Status Type), never Code or Name.
+ * Axes without Sort (Owner, dates, user fields) keep insertion order.
+ */
+export function sortAxisDefs<T extends AxisSortDef>(defs: T[] = [], order: string | null = null): T[] {
+	if (order !== 'asc' && order !== 'desc') {
+		return defs;
+	}
+	const dir = order === 'desc' ? -1 : 1;
+	return [...defs].sort((a, b) => {
+		const aType = toFiniteNumber(a?.typeOrder);
+		const bType = toFiniteNumber(b?.typeOrder);
+		if (aType != null && bType != null && aType !== bType) {
+			return dir * (aType - bType);
+		}
+		const aSort = toFiniteNumber(a?.sort);
+		const bSort = toFiniteNumber(b?.sort);
+		if (aSort != null || bSort != null) {
+			const cmp = (aSort ?? Number.MAX_SAFE_INTEGER) - (bSort ?? Number.MAX_SAFE_INTEGER);
+			return cmp ? dir * cmp : 0;
+		}
+		return 0;
+	});
+}
