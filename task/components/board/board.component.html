@@ -33,6 +33,17 @@
 				@if (!col.collapsed) {
 				<button
 					type="button"
+					class="pm-board-head-name"
+					[class.is-on]="isColumnNameOnly(col.id)"
+					(click)="toggleColumnNameOnly(col.id, $event)"
+					[attr.aria-pressed]="isColumnNameOnly(col.id)"
+					[attr.aria-label]="'Only name' | translate"
+					[attr.title]="'Only name' | translate"
+				>
+					<ion-icon name="reorder-two-outline" aria-hidden="true"></ion-icon>
+				</button>
+				<button
+					type="button"
 					class="pm-board-head-add"
 					(click)="openNewCardInColumn(col.id); $event.stopPropagation()"
 					[attr.aria-label]="'Add task' | translate"
@@ -136,7 +147,7 @@
 										(click)="onCardClick(task, $event)"
 									>
 										<div class="pm-board-card-title">{{ task.Name }}</div>
-										@if (!showOnlyTaskName) {
+										@if (!isColumnNameOnly(col.id)) {
 										<div class="pm-board-card-meta" [class.is-stack]="isStackFields">
 											@for (field of visibleCardFields(task); track field.Code) {
 											<span
@@ -156,6 +167,14 @@
 											</span>
 											}
 										</div>
+										@if (showRemarkOnCard && hasRemarkHtml(task)) {
+										<div class="pm-board-card-remark">
+											<div class="pm-board-card-remark-html" [innerHTML]="task.Remark"></div>
+											<button type="button" class="pm-board-card-remark-more" (click)="openTaskFromRemark(task, $event)">
+												{{ 'See more' | translate }}
+											</button>
+										</div>
+										}
 										}
 									</article>
 									}

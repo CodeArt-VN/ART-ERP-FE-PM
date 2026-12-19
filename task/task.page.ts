@@ -14,6 +14,8 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { FormBuilder, Validators } from '@angular/forms';
 import { AdvanceFilterModalComponent } from 'src/app/modals/advance-filter-modal/advance-filter-modal.component';
 import { BI_SchemaService } from 'src/app/pages/BI/.services/bi-schema.service';
+import { TranslateService } from '@ngx-translate/core';
+import { fieldMatchesSearch, keepShownViewFields } from './task-board-fields.util';
 
 @Component({
 	encapsulation: ViewEncapsulation.None,
@@ -223,16 +225,17 @@ Segment change:
 	lastViewType: string = null;
 	isRevertingViewType: boolean = false;
 	isViewTypeConfigCleared: boolean = false;
-	showNameTask = false;
 	fieldSearch = '';
+	fieldSortMode = false;
+	isCreatingView = false;
 	customizeSnapshot: any = null;
 	isCustomizing = false;
 	customizeModal: HTMLIonModalElement = null;
 	defaultBoardCardFieldCodes = ['Name', 'IDOwner'];
 	@ViewChild('boardRef') boardRef: BoardComponent;
 
-	toggleShowNameTask(event: any) {
-		this.showNameTask = !!event?.detail?.checked;
+	toggleFieldSortMode() {
+		this.fieldSortMode = !this.fieldSortMode;
 	}
 
 	constructor(
@@ -252,7 +255,8 @@ Segment change:
 		public env: EnvService,
 		public location: Location,
 		router: Router,
-		public formBuilder: FormBuilder
+		public formBuilder: FormBuilder,
+		public translate: TranslateService
 	) {
 		super();
 
@@ -799,13 +803,19 @@ Segment change:
 			return;
 		}
 
+		this.isCreatingView = type == 'add';
+		this.fieldSortMode = false;
+		if (this.isCreatingView) {
+			this.captureCustomizeSnapshot();
+		}
+
 		this.groupValue = this.cloneGroupValue(this.schemaOriginal);
 		this.resetBoardGroupBy();
 		this.lastViewType = null;
 		this.isViewTypeConfigCleared = false;
 		this.fieldSearch = '';
 		if (type == 'add') {
-			// Clear Advanced Filter when creating a new view
+			// Draft filter for the new view only — current view stays on screen until save.
 			this.query._AdvanceConfig = {};
 			this.isViewCreated = false;
 			this.resetViewTypeConfig();
@@ -878,11 +888,6 @@ Segment change:
 				updateFields(hiddenGroup);
 				updateLayoutFields(layoutGroup);
 				if ((view.Layout?.View?.Type || this.view.activeView?.Type) == 'Board') {
-					const emptyField = layoutGroup?.Fields?.find((f) => f.Code == 'IsEmptyFields');
-					if (emptyField) {
-						// QC: Hiện trường trống default OFF
-						emptyField.Enable = false;
-					}
 					// Keep user Shown fields; only ensure Name+Owner present
 					this.ensureShownHasNameOwner();
 				}
@@ -943,10 +948,6 @@ Segment change:
 					}
 
 					if ((value.Layout?.View?.Type || this.view.activeView?.Type) == 'Board') {
-						const emptyField = layoutGroup?.Fields?.find((f) => f.Code == 'IsEmptyFields');
-						if (emptyField) {
-							emptyField.Enable = false;
-						}
 						this.ensureShownHasNameOwner();
 					}
 
@@ -964,10 +965,13 @@ Segment change:
 				}
 			}
 		}
+		this.pruneShownFromOtherGroups();
 		this.sortHiddenFields();
 		this.isCustomizing = true;
-		this.applyLiveBoardConfig();
-		this.captureCustomizeSnapshot();
+		if (!this.isCreatingView) {
+			this.applyLiveBoardConfig();
+			this.captureCustomizeSnapshot();
+		}
 
 		const modal = await this.modalController.create({
 			component: TaskViewConfigModalPage,
@@ -983,15 +987,25 @@ Segment change:
 		const { role } = await modal.onWillDismiss();
 		this.customizeModal = null;
 
+		const createdNew = this.isCreatingView;
 		if (role === 'cancel') {
 			this.restoreCustomizeSnapshot();
 		} else if (this.editView?._formGroup?.valid) {
 			// Silent persist on dismiss; giữ isCustomizing đến sau save để sync/live đúng
 			this.syncBoardGroupByFromForm();
 			await this.saveView(this.editView, true);
+			this.applyActiveViewConfig();
+			this.refreshBoardLive();
+			if (createdNew) {
+				await this.loadDataCheckFilter();
+			}
+		} else {
+			this.restoreCustomizeSnapshot();
 		}
 
 		this.isCustomizing = false;
+		this.isCreatingView = false;
+		this.fieldSortMode = false;
 		this.editView = null;
 		this.fieldSearch = '';
 		this.customizeSnapshot = null;
@@ -1028,6 +1042,7 @@ Segment change:
 		});
 
 		this.groupValue = groupValue;
+		this.pruneShownFromOtherGroups();
 		this.applyLiveBoardConfig();
 	}
 
@@ -1038,6 +1053,8 @@ Segment change:
 		}
 		this.restoreCustomizeSnapshot();
 		this.isCustomizing = false;
+		this.isCreatingView = false;
+		this.fieldSortMode = false;
 		this.pageConfig.isSubActive = false;
 		this.editView = null;
 		this.fieldSearch = '';
@@ -1116,8 +1133,19 @@ Segment change:
 				targetGroup.Fields = this.sortFieldsBySchema(targetGroup.Fields);
 			}
 		}
+		this.pruneShownFromOtherGroups();
 		this.editView?._formGroup?.markAsDirty();
 		this.applyLiveBoardConfig();
+	}
+
+	pruneShownFromOtherGroups() {
+		const shownCodes = new Set((this.groupValue.find((g) => g.Name == 'Shown')?.Fields || []).map((field) => field.Code));
+		['Hidden', 'Advanced'].forEach((name) => {
+			const group = this.groupValue.find((g) => g.Name == name);
+			if (group) {
+				group.Fields = (group.Fields || []).filter((field) => !shownCodes.has(field.Code));
+			}
+		});
 	}
 
 	doReorder(ev: any, fields: any[], nameGroup: string) {
@@ -1160,11 +1188,7 @@ Segment change:
 		if (!keyword || group?.Name == 'Layout') {
 			return fields;
 		}
-		return fields.filter((field) => {
-			const name = String(field?.Name || '').toLowerCase();
-			const code = String(field?.Code || '').toLowerCase();
-			return name.includes(keyword) || code.includes(keyword);
-		});
+		return fields.filter((field) => fieldMatchesSearch(field, keyword, (key) => this.translate.instant(key)));
 	}
 
 	hasConfiguredCardFields(fields: any[] = []) {
@@ -1208,23 +1232,7 @@ Segment change:
 	}
 
 	ensureBoardCardDefaults(fields: any[] = []) {
-		const defaults = this.getDefaultBoardCardFields();
-		// Keep user's Shown list — only strip banned (Remark/Id/…). Do NOT wipe Priority/dates/Status
-		// via isBoardDumpField / isLegacyBoardCardDump (that made Customize look like a no-op).
-		const cleaned = (fields || []).filter((field) => !!field?.Code && !this.cardBannedFieldCodes.includes(field.Code));
-		if (!cleaned.length) {
-			return defaults.map((field, index) => ({ ...field, Sort: index + 1 }));
-		}
-
-		const nameField = cleaned.find((field) => field.Code == 'Name') || defaults.find((field) => field.Code == 'Name');
-		const rest = cleaned.filter((field) => field.Code != 'Name');
-		return [nameField, ...rest].filter(Boolean).map((field, index) => ({
-			Code: field.Code || '',
-			Name: field.Name || '',
-			Icon: field.Icon || '',
-			Color: field.Color || '',
-			Sort: index + 1,
-		}));
+		return keepShownViewFields(fields, this.getDefaultBoardCardFields());
 	}
 
 	applyBoardCardDefaultsToViewConfigs(views: any[] = []) {
@@ -1338,7 +1346,7 @@ Segment change:
 
 	buildLiveBoardViewConfig() {
 		this.syncBoardGroupByFromForm();
-		const formValue = this.editView?._formGroup?.value || {};
+		const formValue = this.editView?._formGroup?.getRawValue() || {};
 		const layoutFields = this.groupValue.find((g) => g.Name == 'Layout')?.Fields || [];
 		const shownFields = (this.groupValue.find((g) => g.Name == 'Shown')?.Fields || [])
 			.filter((field) => field?.Code)
@@ -1395,10 +1403,10 @@ Segment change:
 	}
 
 	applyLiveBoardConfig() {
-		if (!this.editView || !this.isCustomizing) {
+		if (!this.editView || !this.isCustomizing || this.isCreatingView) {
 			return;
 		}
-		const viewType = this.editView?._formGroup?.value?.ViewType || this.view.activeView?.Type;
+		const viewType = this.editView?._formGroup?.getRawValue()?.ViewType || this.view.activeView?.Type;
 		if (viewType != 'Board' || !this.groupByConfig?.ViewConfig) {
 			return;
 		}
@@ -1424,6 +1432,29 @@ Segment change:
 		}
 
 		this.refreshBoardLive();
+	}
+
+	applyActiveViewConfig() {
+		if (this.viewConfig?.ViewConfig?.Views) {
+			this.setBoardGroupByConfig({
+				IDProject: parseInt(this.id),
+				Id: this.viewConfig.Id,
+				ViewConfig: this.viewConfig.ViewConfig.Views,
+				ActiveView: this.view.activeView,
+			});
+			return;
+		}
+		if (!this.space?.activeSpace?.ViewConfig) {
+			return;
+		}
+		const jsonSpace = JSON.parse(this.space.activeSpace.ViewConfig) || {};
+		this.setBoardGroupByConfig({
+			Id: this.space.Id,
+			IDProject: parseInt(this.id),
+			SpaceView: this.view.activeView.Name,
+			ViewConfig: jsonSpace.Views,
+			ActiveView: this.view.activeView,
+		});
 	}
 
 	refreshBoardLive() {
@@ -1646,7 +1677,7 @@ Segment change:
 		if (viewType != 'Board') {
 			return false;
 		}
-		const formValue = this.editView?._formGroup?.value || {};
+		const formValue = this.editView?._formGroup?.getRawValue() || {};
 		const hasGroupBy = !!(formValue.Horizontal || formValue.HorizontalOrder || formValue.Vertical || formValue.VerticalOrder);
 		const hasShownFields = (this.groupValue.find((g) => g.Name == 'Shown')?.Fields || []).some((field) => field.Enable);
 		const hasLayoutConfig = (this.groupValue.find((g) => g.Name == 'Layout')?.Fields || []).some((field) => field.Enable);
@@ -1724,14 +1755,16 @@ Segment change:
 	}
 
 	syncBoardGroupByFromForm() {
+		// Child valueChanges fires before FormGroup.value is rebuilt — read controls directly.
+		const formValue = this.editView?._formGroup?.getRawValue() || {};
 		this.boardGroupBy = {
 			Horizontal: {
-				Code: this.editView?._formGroup?.value?.Horizontal || null,
-				Sort: this.editView?._formGroup?.value?.HorizontalOrder || null,
+				Code: formValue.Horizontal || null,
+				Sort: formValue.HorizontalOrder || null,
 			},
 			Vertical: {
-				Code: this.editView?._formGroup?.value?.Vertical || null,
-				Sort: this.editView?._formGroup?.value?.VerticalOrder || null,
+				Code: formValue.Vertical || null,
+				Sort: formValue.VerticalOrder || null,
 			},
 		};
 	}
@@ -2044,18 +2077,29 @@ Segment change:
 		}
 
 		this.syncBoardGroupByFromForm();
-		config.Layout.View.Name = i._formGroup.value.ViewName;
-		config.Layout.View.Type = i._formGroup.value.ViewType;
+		const formValue = i._formGroup.getRawValue();
+		config.Layout.View.Name = formValue.ViewName;
+		config.Layout.View.Type = formValue.ViewType;
 		config.Layout.View.IsActive = true;
-		config.Sort = this.view.activeView.Sort;
-		if (i._formGroup.value.ViewType == 'Board') {
+		config.Sort = this.isCreatingView ? [] : this.view.activeView.Sort;
+		const shownFields = (this.groupValue.find((g) => g.Name == 'Shown')?.Fields || [])
+			.filter((field) => field?.Code)
+			.map((field: any, index: number) => ({
+				Code: field.Code || '',
+				Name: field.Name || '',
+				Icon: field.Icon || '',
+				Color: field.Color || '',
+				Sort: field.Sort || index + 1,
+			}));
+		config.Fields = this.ensureBoardCardDefaults(shownFields);
+		if (formValue.ViewType == 'Board') {
 			const liveConfig = this.buildLiveBoardViewConfig();
 			config.GroupBy = liveConfig.GroupBy;
 			config.Fields = liveConfig.Fields;
 			config.Layout.Card = liveConfig.Layout.Card;
 		}
 
-		if (this.submitAttempt) {
+		if (this.submitAttempt && !silent) {
 			return Promise.resolve();
 		}
 		this.submitAttempt = true;
@@ -2093,8 +2137,8 @@ Segment change:
 			}
 		};
 
-		if (isView || (isView && this.id)) {
-			if (!submitItem.Id) {
+		if (this.isCreatingView ? !!this.viewConfig : isView || (isView && this.id)) {
+			if (this.isCreatingView || !submitItem.Id) {
 				submitItem.Id = this.viewConfig.Id;
 				const existViews = this.viewConfig?.ViewConfig?.Views || [];
 				let newSortPosition = existViews.length > 0 ? Math.max(...existViews.map((view) => view.Sort?.[0] || 0)) + 1 : 1;
@@ -2153,7 +2197,7 @@ Segment change:
 
 		let spaceValue = JSON.parse(this.space.activeSpace.ViewConfig);
 
-		if (!submitItem.Id) {
+		if (this.isCreatingView || !submitItem.Id) {
 			const existSpaces = spaceValue.Views || [];
 
 			let newSortPosition = existSpaces.length > 0 ? Math.max(...existSpaces.map((view) => view.Sort?.[0] || 0)) + 1 : 1;

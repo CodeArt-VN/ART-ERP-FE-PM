@@ -1,6 +1,6 @@
 <ion-header [translucent]="true" collapse="fade">
 	<ion-toolbar>
-		<ion-title>{{ 'Customize' | translate }}</ion-title>
+		<ion-title>{{ 'Customize view' | translate }}</ion-title>
 		<ion-buttons slot="primary">
 			<ion-button title="{{ 'Close' | translate }}" color="secondary" (click)="closeKeep()">
 				<ion-icon slot="icon-only" name="close"></ion-icon>
@@ -13,26 +13,32 @@
 	<div id="pm-task-view-config-modal" style="position: absolute; z-index: 30005"></div>
 	@if (page?.editView) {
 	<form [formGroup]="page.editView._formGroup">
-		<!-- One edit-box for form controls only (fe-popup) -->
+		<!-- One edit-box for form controls only (fe-popup). Inline = label + input-control (fe-input-control). -->
 		<div class="edit-box">
 			<ion-grid fixed>
 				<ion-row>
 					<ion-col size="12">
-						<app-form-control [field]="{ id: 'ViewName', type: 'text', label: 'View name', form: page.editView._formGroup }"></app-form-control>
+						<div class="c-control inline-control">
+							<label class="c-label" for="ViewName">{{ 'View name' | translate }}</label>
+							<app-input-control [field]="{ id: 'ViewName', type: 'text', label: 'View name', form: page.editView._formGroup }"></app-input-control>
+						</div>
 					</ion-col>
 					<ion-col size="12">
-						<app-form-control
-							[field]="{
-								id: 'ViewType',
-								type: 'ng-select',
-								label: 'View type',
-								form: page.editView._formGroup,
-								dataSource: page.viewTypeDataSource,
-								bindLabel: 'Name',
-								bindValue: 'Code',
-								appendTo: '#pm-task-view-config-modal'
-							}"
-						></app-form-control>
+						<div class="c-control inline-control">
+							<label class="c-label" for="ViewType">{{ 'View type' | translate }}</label>
+							<app-input-control
+								[field]="{
+									id: 'ViewType',
+									type: 'ng-select',
+									label: 'View type',
+									form: page.editView._formGroup,
+									dataSource: page.viewTypeDataSource,
+									bindLabel: 'Name',
+									bindValue: 'Code',
+									appendTo: '#pm-task-view-config-modal'
+								}"
+							></app-input-control>
+						</div>
 					</ion-col>
 					@if (page.editView._formGroup?.controls.ViewType.value) {
 					<ion-col size="12" class="config-filter-row">
@@ -45,78 +51,90 @@
 					</ion-col>
 					} @if (page.editView._formGroup?.controls.ViewType.value == 'Board') {
 					<ion-col size="12">
-						<app-form-control
-							[field]="{
-								id: 'Horizontal',
-								type: 'ng-select',
-								label: 'Horizontal',
-								form: page.editView._formGroup,
-								dataSource: page.statusGroupBy,
-								bindLabel: 'Name',
-								bindValue: 'Code',
-								clearable: true,
-								appendTo: '#pm-task-view-config-modal'
-							}"
-						>
-							<ng-template input-control-template ng-label-tmp let-i="item">{{ i.Name | translate }}</ng-template>
-							<ng-template input-control-template ng-option-tmp let-i="item" let-search="searchTerm">
-								<span [ngOptionHighlight]="search">{{ i.Name | translate }}</span>
-							</ng-template>
-						</app-form-control>
-						<app-form-control
-							[field]="{
-								id: 'HorizontalOrder',
-								type: 'ng-select',
-								label: 'Horizontal order',
-								form: page.editView._formGroup,
-								dataSource: page.groupOrderDataSource,
-								bindLabel: 'Name',
-								bindValue: 'Code',
-								clearable: true,
-								appendTo: '#pm-task-view-config-modal'
-							}"
-						>
-							<ng-template input-control-template ng-label-tmp let-i="item">{{ i.Name | translate }}</ng-template>
-							<ng-template input-control-template ng-option-tmp let-i="item" let-search="searchTerm">
-								<span [ngOptionHighlight]="search">{{ i.Name | translate }}</span>
-							</ng-template>
-						</app-form-control>
-						<app-form-control
-							[field]="{
-								id: 'Vertical',
-								type: 'ng-select',
-								label: 'Vertical',
-								form: page.editView._formGroup,
-								dataSource: page.statusGroupBy,
-								bindLabel: 'Name',
-								bindValue: 'Code',
-								clearable: true,
-								appendTo: '#pm-task-view-config-modal'
-							}"
-						>
-							<ng-template input-control-template ng-label-tmp let-i="item">{{ i.Name | translate }}</ng-template>
-							<ng-template input-control-template ng-option-tmp let-i="item" let-search="searchTerm">
-								<span [ngOptionHighlight]="search">{{ i.Name | translate }}</span>
-							</ng-template>
-						</app-form-control>
-						<app-form-control
-							[field]="{
-								id: 'VerticalOrder',
-								type: 'ng-select',
-								label: 'Vertical order',
-								form: page.editView._formGroup,
-								dataSource: page.groupOrderDataSource,
-								bindLabel: 'Name',
-								bindValue: 'Code',
-								clearable: true,
-								appendTo: '#pm-task-view-config-modal'
-							}"
-						>
-							<ng-template input-control-template ng-label-tmp let-i="item">{{ i.Name | translate }}</ng-template>
-							<ng-template input-control-template ng-option-tmp let-i="item" let-search="searchTerm">
-								<span [ngOptionHighlight]="search">{{ i.Name | translate }}</span>
-							</ng-template>
-						</app-form-control>
+						<div class="c-control inline-control">
+							<label class="c-label" for="Horizontal">{{ 'Horizontal' | translate }}</label>
+							<app-input-control
+								[field]="{
+									id: 'Horizontal',
+									type: 'ng-select',
+									label: 'Horizontal',
+									form: page.editView._formGroup,
+									dataSource: page.statusGroupBy,
+									bindLabel: 'Name',
+									bindValue: 'Code',
+									clearable: true,
+									appendTo: '#pm-task-view-config-modal'
+								}"
+							>
+								<ng-template input-control-template ng-label-tmp let-i="item">{{ i.Name | translate }}</ng-template>
+								<ng-template input-control-template ng-option-tmp let-i="item" let-search="searchTerm">
+									<span [ngOptionHighlight]="search">{{ i.Name | translate }}</span>
+								</ng-template>
+							</app-input-control>
+						</div>
+						<div class="c-control inline-control">
+							<label class="c-label" for="HorizontalOrder">{{ 'Horizontal order' | translate }}</label>
+							<app-input-control
+								[field]="{
+									id: 'HorizontalOrder',
+									type: 'ng-select',
+									label: 'Horizontal order',
+									form: page.editView._formGroup,
+									dataSource: page.groupOrderDataSource,
+									bindLabel: 'Name',
+									bindValue: 'Code',
+									clearable: true,
+									appendTo: '#pm-task-view-config-modal'
+								}"
+							>
+								<ng-template input-control-template ng-label-tmp let-i="item">{{ i.Name | translate }}</ng-template>
+								<ng-template input-control-template ng-option-tmp let-i="item" let-search="searchTerm">
+									<span [ngOptionHighlight]="search">{{ i.Name | translate }}</span>
+								</ng-template>
+							</app-input-control>
+						</div>
+						<div class="c-control inline-control">
+							<label class="c-label" for="Vertical">{{ 'Vertical' | translate }}</label>
+							<app-input-control
+								[field]="{
+									id: 'Vertical',
+									type: 'ng-select',
+									label: 'Vertical',
+									form: page.editView._formGroup,
+									dataSource: page.statusGroupBy,
+									bindLabel: 'Name',
+									bindValue: 'Code',
+									clearable: true,
+									appendTo: '#pm-task-view-config-modal'
+								}"
+							>
+								<ng-template input-control-template ng-label-tmp let-i="item">{{ i.Name | translate }}</ng-template>
+								<ng-template input-control-template ng-option-tmp let-i="item" let-search="searchTerm">
+									<span [ngOptionHighlight]="search">{{ i.Name | translate }}</span>
+								</ng-template>
+							</app-input-control>
+						</div>
+						<div class="c-control inline-control">
+							<label class="c-label" for="VerticalOrder">{{ 'Vertical order' | translate }}</label>
+							<app-input-control
+								[field]="{
+									id: 'VerticalOrder',
+									type: 'ng-select',
+									label: 'Vertical order',
+									form: page.editView._formGroup,
+									dataSource: page.groupOrderDataSource,
+									bindLabel: 'Name',
+									bindValue: 'Code',
+									clearable: true,
+									appendTo: '#pm-task-view-config-modal'
+								}"
+							>
+								<ng-template input-control-template ng-label-tmp let-i="item">{{ i.Name | translate }}</ng-template>
+								<ng-template input-control-template ng-option-tmp let-i="item" let-search="searchTerm">
+									<span [ngOptionHighlight]="search">{{ i.Name | translate }}</span>
+								</ng-template>
+							</app-input-control>
+						</div>
 					</ion-col>
 					}
 				</ion-row>
@@ -142,18 +160,26 @@
 				}
 				{{ i.Name | translate }}
 			</ion-text>
-			@if (i.Name == 'Shown' && page.groupValue[0].Fields.length > 0) {
+			@if (i.Name == 'Shown') {
+			@if (page.groupValue[0].Fields.length > 0) {
 			<ion-button fill="clear" size="small" color="medium" (click)="page.hiddenAll()">{{ 'Clear all' | translate }}</ion-button>
+			}
+			<ion-button
+				fill="clear"
+				size="small"
+				[color]="page.fieldSortMode ? 'primary' : 'medium'"
+				title="{{ 'Reorder' | translate }}"
+				(click)="page.toggleFieldSortMode()"
+			>
+				<ion-icon slot="icon-only" name="swap-vertical-outline"></ion-icon>
+			</ion-button>
 			}
 		</div>
 		@if (i.Name != 'Advanced' || !page.advancedCollapsed || page.fieldSearch) {
 		<ion-list [inset]="true" lines="full">
-			<ion-reorder-group [disabled]="!!page.fieldSearch || i.Name !== 'Shown'" (ionItemReorder)="page.doReorder($event, i.Fields, i.Name)">
+			<ion-reorder-group [disabled]="!page.fieldSortMode || !!page.fieldSearch || i.Name !== 'Shown'" (ionItemReorder)="page.doReorder($event, i.Fields, i.Name)">
 				@for (g of page.getFilteredFields(i); track g.Code || g.Name) {
 				<ion-item class="item-status">
-					@if (i.Name == 'Shown' && g.Enable && !page.fieldSearch) {
-					<ion-reorder slot="start"></ion-reorder>
-					}
 					<ion-icon
 						slot="start"
 						class="menu-icon"
@@ -161,7 +187,11 @@
 						[name]="$any(g).Icon || 'pricetag-outline'"
 					></ion-icon>
 					<ion-label>{{ g.Name | translate }}</ion-label>
+					@if (page.fieldSortMode && i.Name == 'Shown' && g.Enable && !page.fieldSearch) {
+					<ion-reorder slot="end"></ion-reorder>
+					} @else {
 					<ion-toggle slot="end" [checked]="g.Enable" (ionChange)="page.viewEnable(g, $event)"></ion-toggle>
+					}
 				</ion-item>
 				} @empty {
 				<ion-item lines="none">

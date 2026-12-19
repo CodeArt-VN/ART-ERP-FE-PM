@@ -3,6 +3,7 @@ import { Component, EventEmitter, Input, OnDestroy, OnInit, Output, ChangeDetect
 import { EnvService } from 'src/app/services/core/env.service';
 import { PM_TaskProvider } from 'src/app/services/static/services.service';
 import { TranslateService } from '@ngx-translate/core';
+import { toggleColumnFlag } from '../../task-board-fields.util';
 
 export interface BoardColumnDef {
 	id: string;
@@ -65,13 +66,11 @@ export class BoardComponent implements OnInit, OnDestroy {
 		this.queueRebuild();
 	}
 
-	showOnlyTaskName = false;
-	@Input() set showNameTask(val: boolean) {
-		this.showOnlyTaskName = !!val;
-	}
+	private nameOnlyColumns: Record<string, boolean> = {};
 
 	/** Active view Fields (minus Name title) — driven by Customize → ViewConfig.Fields */
 	cardFields: { Code: string; Name: string; Icon: string; Color: string }[] = [];
+	showRemarkOnCard = false;
 	isStackFields = false;
 	isEmptyFields = false;
 	isCollapseEmptyColumns = false;
@@ -155,15 +154,16 @@ export class BoardComponent implements OnInit, OnDestroy {
 
 		const fields = Array.isArray(viewConfig?.Fields) ? viewConfig.Fields : [];
 		this.cardFields = fields
-			.filter((f: any) => f?.Code && f.Code !== 'Name')
+			.filter((f: any) => f?.Code && f.Code !== 'Name' && f.Code !== 'Remark')
 			.map((f: any) => ({
 				Code: f.Code,
 				Name: f.Name || f.Code,
 				Icon: f.Icon || '',
 				Color: f.Color || '',
 			}));
+		this.showRemarkOnCard = fields.some((f: any) => f?.Code === 'Remark');
 		// Fallback when config empty — Name+Owner like product default
-		if (!this.cardFields.length) {
+		if (!this.cardFields.length && !this.showRemarkOnCard) {
 			this.cardFields = [{ Code: 'IDOwner', Name: 'Owner', Icon: '', Color: '' }];
 		}
 	}
@@ -433,6 +433,17 @@ export class BoardComponent implements OnInit, OnDestroy {
 		this.onOpenTask({ Id: task.Id, IDParent: task.IDParent });
 	}
 
+	hasRemarkHtml(task: any) {
+		return !!String(task?.Remark || '')
+			.replace(/<[^>]*>/g, '')
+			.trim();
+	}
+
+	openTaskFromRemark(task: any, event: Event) {
+		event.stopPropagation();
+		this.onOpenTask({ Id: task.Id, IDParent: task.IDParent });
+	}
+
 	/**
 	 * Preview mặc định CDK (điểm bấm + width).
 	 * Host trong suốt; class duy nhất `.pm-board-drag-preview` = cả card xoay + radius + glass.
@@ -573,14 +584,22 @@ export class BoardComponent implements OnInit, OnDestroy {
 		return task?._Staff?.FullName || '';
 	}
 
-	/** Visible card meta rows from Customize Fields (respect IsEmptyFields). */
-	visibleCardFields(task: any) {
-		return (this.cardFields || []).filter((field) => {
-			if (this.isEmptyFields) {
-				return true;
-			}
-			return !this.isFieldValueEmpty(task, field.Code);
-		});
+	isColumnNameOnly(columnId: string) {
+		return !!this.nameOnlyColumns?.[columnId];
+	}
+
+	toggleColumnNameOnly(columnId: string, event?: Event) {
+		event?.stopPropagation();
+		this.nameOnlyColumns = toggleColumnFlag(this.nameOnlyColumns, columnId);
+	}
+
+	/** Visible card meta rows from Customize Shown fields. */
+	visibleCardFields(task?: any) {
+		const fields = this.cardFields || [];
+		if (this.isEmptyFields || !task) {
+			return fields;
+		}
+		return fields.filter((field) => !this.isFieldValueEmpty(task, field.Code));
 	}
 
 	isFieldValueEmpty(task: any, code: string): boolean {

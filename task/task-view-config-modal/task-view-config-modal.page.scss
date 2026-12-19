@@ -51,3 +51,40 @@
 	display: inline-flex;
 	align-items: center;
 }
+
+.ios-settings-head ion-text {
+	margin-right: auto;
+}
+
+.ios-settings-head ion-button {
+	margin: 0;
+}
+
+.edit-box .c-control.inline-control {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-bottom: 8px;
+}
+
+.edit-box .c-control.inline-control .c-label {
+	position: static;
+	flex: 0 0 38%;
+	max-width: 46%;
+	padding: 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	text-align: left;
+}
+
+.edit-box .c-control.inline-control app-input-control {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.edit-box .c-control.inline-control .c-input,
+.edit-box .c-control.inline-control .ng-select {
+	width: 100%;
+	text-align: left;
+}

@@ -21,17 +21,3 @@ div[class*='dhtmlx'][class*='message'] {
 	white-space: nowrap;
 }
 
-.task-show-name-toggle {
-	display: inline-flex;
-	align-items: center;
-	gap: 8px;
-	margin: 0 6px;
-	color: var(--ion-color-medium);
-	font-size: 13px;
-	font-weight: 600;
-}
-
-.task-show-name-toggle ion-toggle {
-	width: 42px;
-	height: 24px;
-}

@@ -27,11 +27,6 @@
 		<ion-button (click)="autoCalculateLink()" title="{{ 'Auto calculate link' | translate }}" class="ion-hide-sm-down">
 			<ion-icon slot="icon-only" name="aperture-outline"></ion-icon>
 		</ion-button>
-		} @if (view.activeView?.Type == 'Board') {
-		<div class="task-show-name-toggle ion-hide-sm-down">
-			<ion-label>{{ 'Only name' | translate }}</ion-label>
-			<ion-toggle [checked]="showNameTask" (ionChange)="toggleShowNameTask($event)"></ion-toggle>
-		</div>
 		}
 	</app-toolbar>
 	@if (view.viewList.length) {
@@ -104,7 +99,6 @@
 		<app-board
 			#boardRef
 			[_items]="items"
-			[showNameTask]="showNameTask"
 			[statusList]="this.space.statusList"
 			[groupByConfig]="this.groupByConfig"
 			[viewList]="this.statusGroupBy"
