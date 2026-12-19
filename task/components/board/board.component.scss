@@ -1,180 +1,848 @@
-.cdk-drag-preview {
-	box-sizing: border-box;
-	border-radius: 4px;
-	box-shadow:
-		0 5px 5px -3px rgba(0, 0, 0, 0.2),
-		0 8px 10px 1px rgba(0, 0, 0, 0.14),
-		0 3px 14px 2px rgba(0, 0, 0, 0.12);
+/* PM Board — ClickUp-like matrix; Ionic + app theme tokens (fe-ui-design) */
+
+:host {
+	display: block;
+	height: 100%;
+	overflow: hidden; /* parent task ion-content must not grow a 2nd scrollbar */
 }
 
-.cdk-drag-placeholder {
-	opacity: 0;
+app-board,
+.pm-board-host {
+	/* Light theme leaves --ion-background-color unset; fall back to app theme tokens */
+	--pm-page-bg: var(--ion-background-color, var(--main-background-top, var(--ion-card-background)));
+	--pm-card-bg: var(--ion-item-background, var(--feature-background-top, var(--ion-toolbar-background, #fff)));
+	--pm-text: var(--ion-text-color, var(--ion-color-dark, #000));
+	--pm-col-w: 264px;
+	--pm-col-w-collapsed: 32px; /* ClickUp board-collapsed-group ~32px */
+	--pm-col-gap: 8px;
+	--pm-card-radius: 10px;
+	--pm-cell-radius: 12px;
+	--pm-card-gap: 8px;
+	--pm-well-pad: 8px;
+	--pm-hairline: rgba(var(--ion-color-medium-rgb), 0.18);
+	/* Sticky stack: status col-headers (top:0) then swimlane division heads */
+	--pm-col-head-h: 40px; /* ClickUp board-view__header ~40px — collapsed must NOT grow this */
+	--pm-col-headers-sticky-h: 56px; /* pad 8+8 + head 40 */
+	--overflow: hidden; /* ion-content CSS var — scroll only on .pm-board */
+	height: 100%;
+	background: var(--pm-page-bg);
+	color: var(--pm-text);
 }
 
-.cdk-drag-animating {
-	transition: transform 250ms cubic-bezier(0, 0, 0.2, 1);
-}
-
-.link-container {
-	display: flex;
-	gap: 10px;
-}
-
-.link-container a {
-	text-decoration: none;
-}
-
-.grid-container {
-	display: grid;
-	grid-auto-columns: 1fr;
-	grid-template-columns: auto;
-	gap: 10px;
-}
-
-.priority-header,
-.status-header,
-.empty-header {
-	padding: 10px;
-	background-color: #f0f0f0;
-	border-bottom: 1px solid #ccc;
-	font-weight: bold;
-	text-align: center;
-}
-
-.priority-row,
-.status-header-row {
-	display: grid;
-	grid-auto-columns: 1fr;
-	grid-auto-flow: column;
-	gap: 10px;
-}
-
-.task-container {
-	border: 1px solid #ccc;
-	border-radius: 4px;
-	overflow: hidden;
-	background-color: #fff;
-}
-
-.task-list {
-	min-height: 62px;
-	padding: 10px;
+.pm-board {
 	display: flex;
 	flex-direction: column;
+	align-items: flex-start;
+	height: 100%;
+	/* No padding-top — sticky col-headers must sit flush (pad-top left an 8px gap that leaked card text) */
+	padding: 0 12px 16px;
+	overflow: auto; /* sole board scroller (X+Y) — ion-content scrollY/X=false */
+	box-sizing: border-box;
+	gap: 0;
 }
 
-.task-box {
-	background-color: #f9f9f9;
-	border: 1px solid #ccc;
-	padding: 10px;
-	margin-bottom: 5px;
-	cursor: grab;
-	transition: background-color 0.3s ease;
+.pm-board-col-headers {
+	display: flex;
+	align-items: flex-start; /* ClickUp: collapsed vertical label must not stretch row */
+	gap: var(--pm-col-gap);
+	position: sticky;
+	top: 0;
+	z-index: 20; /* ClickUp board-swimlane-view__header / board-view__header */
+	padding: 8px 0 8px; /* top inset lives on sticky bar (flush mép — no board pad-top) */
+	width: max-content;
+	min-width: 100%;
+	overflow: visible; /* collapsed label hangs into column (ClickUp LI overflow:visible) */
+	/* Sticky glass — same recipe as data-table header */
+	isolation: isolate;
+	background: transparent !important;
+	background-image: none !important;
+
+	&::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		pointer-events: none;
+		/* 0.55 vẫn lòi chữ card khi cuộn — board cần đục hơn */
+		background: rgba(var(--table-header-background-rgb, 248, 249, 251), 0.88);
+		-webkit-backdrop-filter: saturate(180%) blur(20px);
+		backdrop-filter: saturate(180%) blur(20px);
+	}
 }
 
-.task-box:hover {
-	background-color: #e9e9e9;
-}
-
-.task-box.cdk-drag-placeholder {
-	opacity: 0;
-}
-
-.task-box.cdk-drag-preview {
-	opacity: 0.5;
-	box-shadow: 0 8px 16px rgba(0, 0, 0, 0.1);
-	margin: 0 0 10px;
-}
-
-.w300 {
-	--width: auto !important;
-	--max-width: auto !important;
-}
-
-.c-group {
+/* ClickUp board-group-header_colored: pastel tint bar + pill + count + actions */
+.pm-board-col-head {
+	flex: 0 0 var(--pm-col-w);
+	width: var(--pm-col-w);
+	height: var(--pm-col-head-h);
+	min-height: var(--pm-col-head-h);
+	max-height: var(--pm-col-head-h);
 	display: flex;
 	align-items: center;
+	gap: 6px;
+	padding: 0 8px;
+	box-sizing: border-box;
+	border-radius: var(--pm-cell-radius);
+	background: rgba(var(--pm-col-tint-rgb, var(--ion-color-medium-rgb)), 0.1);
+	transition: width 160ms ease, flex-basis 160ms ease, background 140ms ease;
+	position: relative;
 }
 
-.c-control {
-	min-width: 250px;
-	flex: 1;
-	margin-right: 10px;
+.pm-board-col-toggle {
+	flex: 1 1 auto;
+	min-width: 0;
 }
 
-.c-control.group-by {
-	min-width: 150px;
-}
-
-.c-control .c-input.ng-select {
-	min-height: 40px;
-}
-
-.min-btn {
+.pm-board-head-add,
+.pm-board-division-add {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--pm-col-ink, var(--ion-color-medium-shade));
 	cursor: pointer;
-}
-.icon-status {
-	margin: 0 3px;
-}
-
-.wx-footer {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 10px;
-	min-width: 0;
+	opacity: 1;
+	transition: background 140ms ease, color 140ms ease;
 }
 
-.wx-card-field {
-	min-width: 0;
+/* Column header +: trailing edge of pastel bar */
+.pm-board-head-add {
+	margin-left: auto;
+}
+
+/* Swimlane +: ClickUp board-division-header-button — hug after label/count, not far right */
+.pm-board-division-add {
+	margin-left: 4px;
+	color: var(--ion-color-medium-shade, var(--ion-color-medium));
+}
+
+.pm-board-head-add ion-icon,
+.pm-board-division-add ion-icon {
+	font-size: 1.125rem;
+}
+
+.pm-board-head-add:hover,
+.pm-board-division-add:hover {
+	background: rgba(var(--pm-col-tint-rgb, var(--ion-color-medium-rgb)), 0.18);
+	color: var(--pm-col-tint, var(--pm-text));
+}
+
+.pm-board-division-add:hover {
+	background: rgba(var(--ion-color-medium-rgb), 0.14);
+	color: var(--pm-text);
+}
+
+/* WITH_SWIM collapsed: nền head = màu box title cũ; icon không box */
+.pm-board-col-head.is-collapsed:not(.is-merged) {
+	flex: 0 0 var(--pm-col-w-collapsed);
+	width: var(--pm-col-w-collapsed);
+	max-width: var(--pm-col-w-collapsed);
+	height: var(--pm-col-head-h);
+	min-height: var(--pm-col-head-h);
+	max-height: var(--pm-col-head-h);
+	padding: 4px;
+	overflow: hidden;
+	align-items: center;
+	justify-content: center;
+	border-radius: var(--pm-cell-radius);
+	background: rgba(var(--pm-col-tint-rgb, var(--ion-color-medium-rgb)), 0.2);
+}
+
+/*
+  NO_SWIM collapsed — ClickUp LI 40×32 + rotate 90deg, origin 16px 20px.
+  Hang xoay đè AABB lên cột bên (vd. Đang làm) → pointer-events none, chỉ toggle nhận click.
+*/
+.pm-board-col-head.is-collapsed.is-merged {
+	flex: 0 0 40px;
+	width: 40px;
+	max-width: 40px;
+	height: var(--pm-col-head-h);
+	min-height: var(--pm-col-head-h);
+	max-height: var(--pm-col-head-h);
+	padding: 0;
+	overflow: visible;
+	align-items: flex-start;
+	justify-content: flex-start;
+	background: transparent;
+	border-radius: 0;
+	rotate: 90deg;
+	transform-origin: 16px 20px; /* ClickUp group-header-list__item_collapsed */
+	z-index: 21;
+	pointer-events: none;
+}
+
+.pm-board-col-toggle,
+.pm-board-row-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
 	max-width: 100%;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	cursor: pointer;
+	color: inherit;
 }
 
-.wx-footer.stack-fields {
+.pm-board-row-toggle {
+	flex: 0 1 auto;
+}
+
+.pm-board-col-head.is-collapsed:not(.is-merged) .pm-board-col-toggle {
+	position: static;
+	writing-mode: horizontal-tb;
+	transform: none;
+	gap: 0;
+	min-height: 0;
+	justify-content: center;
+}
+
+.pm-board-col-head.is-collapsed.is-merged .pm-board-col-toggle {
+	flex: 0 0 auto;
+	display: inline-flex;
+	flex-direction: row;
+	align-items: center;
+	gap: 6px;
+	width: max-content;
+	min-width: max-content;
+	max-width: none;
+	height: var(--pm-col-w-collapsed);
+	min-height: var(--pm-col-w-collapsed);
+	margin: 0;
+	padding: 0 8px;
+	border-radius: var(--pm-cell-radius);
+	background: rgba(var(--pm-col-tint-rgb, var(--ion-color-medium-rgb)), 0.2);
+	color: var(--pm-col-ink, var(--pm-col-tint, var(--ion-color-medium-shade)));
+	box-sizing: border-box;
+	pointer-events: auto; /* vẫn bấm mở cột thu */
+}
+
+.pm-board-col-head.is-collapsed.is-merged .pm-board-pill {
+	max-width: none;
+	padding: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+	overflow: visible;
+}
+
+.pm-board-col-head.is-collapsed.is-merged .pm-board-pill-label {
+	overflow: visible;
+	text-overflow: clip;
+}
+
+.pm-board-col-head.is-collapsed.is-merged .pm-board-count {
+	color: inherit;
+	opacity: 0.85;
+}
+
+.pm-board-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	max-width: 200px;
+	padding: 4px 10px 4px 8px;
+	border-radius: 999px;
+	background: rgba(var(--pm-col-tint-rgb, var(--ion-color-medium-rgb)), 0.2);
+	color: var(--pm-col-ink, var(--pm-col-tint, var(--ion-color-medium-shade)));
+	font-size: 0.75rem;
+	font-weight: 700;
+	letter-spacing: 0.02em;
+	text-transform: uppercase;
+	line-height: 1.4;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	box-shadow: inset 0 0 0 1px rgba(var(--pm-col-tint-rgb, var(--ion-color-medium-rgb)), 0.22);
+}
+
+.pm-board-pill-icon {
+	flex: 0 0 auto;
+	font-size: 0.95rem;
+	width: 0.95rem;
+	height: 0.95rem;
+	color: var(--pm-col-tint, var(--ion-color-medium));
+}
+
+.pm-board-pill-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.pm-board-col-head.is-collapsed:not(.is-merged) .pm-board-pill {
+	padding: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+}
+
+.pm-board-count {
+	font-size: 0.8125rem;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	color: var(--ion-color-medium);
+	line-height: 1;
+}
+
+/* ClickUp swimlane: flat division header (page bg) + per-lane well tracks (not one mega-strip) */
+.pm-board-lanes {
+	display: flex;
+	flex-direction: column;
+	width: max-content;
+	min-width: 100%;
+	gap: 0;
+}
+
+.pm-board-swimlane {
 	display: flex;
 	flex-direction: column;
 	align-items: stretch;
-	gap: 8px;
+	width: max-content;
+	min-width: 100%;
+	padding: 0;
+	border: 0;
+	gap: 0;
 }
 
-.wx-footer.no-stack-fields {
+.pm-board-swimlane.is-collapsed {
+	min-height: 0;
+}
+
+.pm-board-division-head {
 	display: flex;
-	flex-direction: row;
-	flex-wrap: wrap;
-	align-items: flex-start;
-	gap: 12px;
-}
-
-.wx-footer.stack-fields .wx-card-field {
-	flex: 0 0 auto;
+	align-items: center;
+	gap: 4px;
 	width: 100%;
+	min-height: 48px; /* ClickUp cu3-board-division-header */
+	padding: 16px 0 8px; /* ClickUp measured */
+	box-sizing: border-box;
+	border: 0;
+	/* ClickUp CU3-BOARD-DIVISION-HEADER: sticky under status header */
+	position: sticky;
+	top: var(--pm-col-headers-sticky-h);
+	z-index: 10;
+	/* Sticky glass — same recipe as data-table header */
+	isolation: isolate;
+	background: transparent !important;
+	background-image: none !important;
+
+	&::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		pointer-events: none;
+		background: rgba(var(--table-header-background-rgb, 248, 249, 251), 0.55);
+		-webkit-backdrop-filter: saturate(180%) blur(20px);
+		backdrop-filter: saturate(180%) blur(20px);
+	}
 }
 
-.wx-footer.no-stack-fields .wx-card-field {
-	flex: 0 1 auto;
-	max-width: 100%;
+.pm-board-row-toggle {
+	display: inline-flex;
+	flex-wrap: nowrap;
+	align-items: center;
+	gap: 6px;
+	padding: 0;
+	text-align: left;
+	min-height: 24px;
 }
 
-.wx-content.svelte-kqkezg {
-	border-radius: 6px;
+.pm-board-row-chevron {
+	flex: 0 0 auto;
+	font-size: 0.875rem;
+	width: 0.875rem;
+	height: 0.875rem;
+	color: var(--ion-color-medium);
 }
 
-.wx-icon.wxi-dots-h {
-	display: none !important;
+.pm-board-row-flag {
+	flex: 0 0 auto;
+	font-size: 0.875rem;
+	width: 0.875rem;
+	height: 0.875rem;
+	color: var(--pm-lane-tint, var(--ion-color-medium));
 }
 
-.wx-footer.stack-fields .wx-date-value {
-	display: block;
-	white-space: normal;
-	overflow-wrap: break-word;
+.pm-board-row-label {
+	font-size: 0.875rem; /* 14px — ClickUp .label */
+	font-weight: 500;
+	color: var(--pm-text);
+	line-height: 1.4;
+	white-space: nowrap;
+}
+
+.pm-board-lane-body {
+	position: relative;
+	width: max-content;
+	min-width: 100%;
+}
+
+.pm-board-well-tracks {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: stretch;
+	gap: var(--pm-col-gap);
+	pointer-events: none;
+	z-index: 0;
+}
+
+.pm-board-well-track {
+	flex: 0 0 var(--pm-col-w);
+	width: var(--pm-col-w);
+	border-radius: var(--pm-cell-radius);
+	background: rgba(var(--pm-col-tint-rgb, var(--ion-color-medium-rgb)), 0.1);
+	transition: width 160ms ease, flex-basis 160ms ease;
+}
+
+/* Well under collapsed = transparent spacer only (never pastel well) */
+.pm-board-well-spacer {
+	flex: 0 0 var(--pm-col-w-collapsed);
+	width: var(--pm-col-w-collapsed);
+	min-height: 0;
+	padding: 0;
+	margin: 0;
+	background: transparent !important;
+	pointer-events: none;
+}
+
+/* Collapsed body strip — cùng tint well lúc cột mở (0.1), không đậm hơn */
+.pm-board-collapsed-strip {
+	flex: 0 0 var(--pm-col-w-collapsed);
+	width: var(--pm-col-w-collapsed);
+	align-self: stretch;
+	display: flex;
+	align-items: flex-start;
+	justify-content: center;
+	min-height: 72px;
+	height: auto;
+	margin: 0;
+	padding: 8px 0;
+	border: 0;
+	border-radius: var(--pm-cell-radius);
+	background: rgba(var(--pm-col-tint-rgb, var(--ion-color-medium-rgb)), 0.1);
+	color: var(--pm-col-ink, var(--ion-color-medium-shade));
+	cursor: pointer;
+	box-sizing: border-box;
+	transition: background 140ms ease;
+}
+
+.pm-board-collapsed-strip:hover {
+	background: rgba(var(--pm-col-tint-rgb, var(--ion-color-medium-rgb)), 0.16);
+}
+
+/* NO_SWIM: không dải dài — spacer 40px khớp slot header (khối chữ ở sticky) */
+.pm-board-collapsed-track-spacer {
+	flex: 0 0 40px;
+	width: 40px;
+	max-width: 40px;
+	height: 0;
+	min-height: 0;
+	padding: 0;
+	margin: 0;
+	background: transparent;
+	pointer-events: none;
+}
+
+/*
+  NO_SWIM — cột mở 1 khối; GIỮ glass sticky (::before) — cuộn không lòi card.
+  Collapsed = chỉ khối rotate cao vừa chữ, không tháp màu.
+*/
+.pm-board:not(.has-swimlanes) .pm-board-col-headers {
+	padding-bottom: 0;
+	--pm-col-headers-sticky-h: 48px;
+
+	&::before {
+		background: transparent;
+	}
+}
+
+.pm-board:not(.has-swimlanes) .pm-board-col-head:not(.is-collapsed) {
+	border-radius: var(--pm-cell-radius) var(--pm-cell-radius) 0 0;
+	background: rgba(var(--pm-col-tint-rgb, var(--ion-color-medium-rgb)), 0.1);
+}
+
+.pm-board:not(.has-swimlanes) .pm-board-well-tracks {
+	display: none;
+}
+
+.pm-board:not(.has-swimlanes) .pm-board-row-cells {
+	align-items: flex-start;
+}
+
+.pm-board:not(.has-swimlanes) .pm-board-cell {
+	align-self: flex-start;
+	background: rgba(var(--pm-col-tint-rgb, var(--ion-color-medium-rgb)), 0.1);
+	border-radius: 0 0 var(--pm-cell-radius) var(--pm-cell-radius);
+}
+
+.pm-board:not(.has-swimlanes).is-dragging .pm-board-row-cells {
+	align-items: stretch;
+}
+
+.pm-board:not(.has-swimlanes).is-dragging .pm-board-cell {
+	align-self: stretch;
+}
+
+/* WITH_SWIM body label */
+.pm-board-collapsed-strip-inner {
+	display: inline-flex;
+	flex-direction: row;
+	align-items: center;
+	gap: 6px;
+	writing-mode: vertical-rl;
+	text-orientation: mixed;
+	transform: none;
+}
+
+.pm-board-collapsed-strip-label {
+	font-size: 0.75rem;
+	font-weight: 700;
+	letter-spacing: 0.02em;
+	text-transform: uppercase;
+	white-space: nowrap;
+	line-height: 1.2;
+}
+
+.pm-board-collapsed-strip .pm-board-count {
+	color: inherit;
+	opacity: 0.85;
+}
+
+/* Swimlanes: strip fills each open lane body (continuation under division heads) */
+.pm-board.has-swimlanes .pm-board-row-cells {
+	align-items: stretch;
+	min-height: 72px;
+}
+
+.pm-board.has-swimlanes .pm-board-collapsed-strip {
+	min-height: 72px;
+	border-radius: var(--pm-cell-radius);
+}
+
+.pm-board-row-cells {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	align-items: stretch;
+	gap: var(--pm-col-gap);
+	width: max-content;
+}
+
+.pm-board-cell {
+	flex: 0 0 var(--pm-col-w);
+	width: var(--pm-col-w);
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-start; /* Add + cards sát đỉnh — không đẩy Add xuống đáy */
+	align-items: stretch;
+	border-radius: 0;
+	background: transparent;
+	min-height: 72px;
+	padding: var(--pm-well-pad);
+	box-sizing: border-box;
+	transition: width 160ms ease, flex-basis 160ms ease, outline-color 180ms ease, background 180ms ease;
+	outline: 1px solid transparent;
+	outline-offset: -1px;
+}
+
+/* Hug content — Add luôn sát dưới card (không flex-grow) */
+.pm-board-cell-stack {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 0;
+	width: 100%;
+	flex: 0 0 auto;
+}
+
+.pm-board-cell-body {
+	flex: 0 0 auto;
+	min-height: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--pm-card-gap);
+	border-radius: var(--pm-card-radius);
+}
+
+/* Lúc kéo: cột cao để hit-area; stack vẫn hug → Add không bị đẩy xuống đáy */
+.pm-board.is-dragging .pm-board-row-cells {
+	align-items: stretch;
+}
+
+.pm-board.is-dragging .pm-board-cell {
+	align-self: stretch;
+	min-height: 140px;
+}
+
+.pm-board.is-dragging .pm-board-add {
+	pointer-events: none; /* khỏi chặn elementFromPoint của CDK */
+}
+
+/*
+  receiving = mọi sibling lúc đang kéo (CDK) — đừng outline hết.
+  dragging = cột đang giữ placeholder (nguồn hoặc đích thật).
+*/
+.pm-board-cell.cdk-drop-list-dragging {
+	background: rgba(var(--pm-col-tint-rgb, var(--ion-color-medium-rgb)), 0.16);
+	outline-color: rgba(var(--pm-col-tint-rgb, var(--ion-color-medium-rgb)), 0.5);
+}
+
+.pm-board-card {
+	position: relative;
+	background: var(--pm-card-bg);
+	border: 1px solid var(--pm-hairline);
+	border-radius: var(--pm-card-radius);
+	box-shadow: none;
+	padding: 10px 12px;
+	cursor: pointer;
+	color: var(--pm-text);
+	transition: border-color 140ms ease, background 140ms ease;
+	user-select: none;
+}
+
+.pm-board-card:hover {
+	border-color: rgba(var(--ion-color-medium-rgb), 0.36);
+	background: color-mix(in srgb, var(--pm-card-bg) 94%, var(--ion-color-medium));
+}
+
+.pm-board-card:focus-visible {
+	outline: 2px solid var(--ion-color-primary);
+	outline-offset: 2px;
+}
+
+.pm-board-card.cdk-drag-animating {
+	transition: transform 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.pm-board-card-title {
+	font-size: 0.875rem;
+	font-weight: 650;
+	line-height: 1.45;
+	color: var(--pm-text);
 	word-break: break-word;
-	max-width: 100%;
 }
 
+.pm-board-card-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 10px;
+	margin-top: 8px;
+	font-size: 0.75rem;
+	line-height: 1.4;
+	color: var(--ion-color-medium-shade, var(--ion-color-medium));
+}
 
-.wx-footer.no-stack-fields .wx-date-value {
+.pm-board-card-meta.is-stack {
+	flex-direction: column;
+	align-items: stretch;
+	gap: 6px;
+}
+
+.pm-board-meta-field {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+}
+
+.pm-board-meta-field ion-icon {
+	font-size: 0.95rem;
+	flex: 0 0 auto;
+}
+
+.pm-board-meta-field.is-empty {
+	opacity: 0.75;
+}
+
+.pm-board-meta-field.is-overdue {
+	color: var(--ion-color-danger);
+	font-weight: 600;
+}
+
+.pm-board-meta-field.is-priority {
+	color: var(--pm-pri-color, var(--ion-color-primary));
+	margin-left: auto;
+}
+
+.pm-board-card-meta.is-stack .pm-board-meta-field.is-priority {
+	margin-left: 0;
+}
+
+.pm-board-meta-field.is-priority ion-icon {
+	color: var(--pm-pri-color, var(--ion-color-primary));
+}
+
+.pm-board-sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+.pm-board-add {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin: 0;
+	margin-top: 4px;
+	padding: 8px 4px;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	color: var(--pm-col-ink, var(--ion-color-medium-shade, var(--ion-color-medium)));
+	font-size: 0.8125rem;
+	font-weight: 600;
+	cursor: pointer;
+	text-align: left;
+	opacity: 0.85;
+	transition: background 140ms ease, color 140ms ease, opacity 140ms ease;
+}
+
+.pm-board-add:hover {
+	opacity: 1;
+	background: rgba(var(--pm-col-tint-rgb, var(--ion-color-medium-rgb)), 0.14);
+	color: var(--pm-col-tint, var(--pm-text));
+}
+
+.pm-board-add-plus {
+	font-size: 1rem;
+	line-height: 1;
+	font-weight: 700;
+}
+
+/* Host: chỉ CDK translate — bỏ chrome của .pm-board-card */
+.cdk-drag-preview.pm-board-card.pm-board-drag-preview-host {
+	box-sizing: border-box;
+	cursor: grabbing;
+	pointer-events: none !important; /* bắt buộc: preview đè lên sẽ chặn elementFromPoint */
+	transition: none !important;
+	background: transparent !important;
+	border: 0 !important;
+	border-radius: 0 !important;
+	box-shadow: none !important;
+	padding: 0 !important;
+	overflow: visible !important;
+	-webkit-backdrop-filter: none !important;
+	backdrop-filter: none !important;
+}
+
+/* Một class duy nhất cho card đang kéo: radius + glass + nghiêng cả khối */
+.pm-board-drag-preview {
+	box-sizing: border-box;
 	display: block;
-	white-space: normal;
-	overflow-wrap: break-word;
-	word-break: break-word;
-	max-width: 100%;
+	width: 100%;
+	height: 100%;
+	padding: 10px 12px;
+	border: 1px solid rgba(var(--ion-color-medium-rgb), 0.32);
+	border-radius: 10px !important; /* --pm-card-radius */
+	overflow: hidden !important; /* bắt buộc để radius ăn */
+	isolation: isolate;
+	background: color-mix(in srgb, var(--pm-card-bg) 88%, transparent);
+	-webkit-backdrop-filter: saturate(160%) blur(12px);
+	backdrop-filter: saturate(160%) blur(12px);
+	box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22);
+	transform: rotate(4deg);
+	color: var(--pm-text);
+	cursor: grabbing;
 }
+
+html.dark .pm-board-drag-preview,
+.ion-palette-dark .pm-board-drag-preview {
+	box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5);
+	background: color-mix(in srgb, var(--pm-card-bg) 90%, transparent);
+	border-color: rgba(var(--ion-color-medium-rgb), 0.4);
+}
+
+/* Placeholder = slot nhận duy nhất (cùng size card); rê vào cột là đủ — không “trúng” box */
+.pm-board-card.cdk-drag-placeholder {
+	min-height: 64px;
+	background: rgba(var(--pm-col-tint-rgb, var(--ion-color-medium-rgb)), 0.18);
+	border: 1px dashed rgba(var(--pm-col-tint-rgb, var(--ion-color-medium-rgb)), 0.55);
+	box-shadow: none;
+	cursor: default;
+	pointer-events: none;
+
+	.pm-board-card-title,
+	.pm-board-card-meta {
+		visibility: hidden;
+	}
+}
+
+.cdk-drop-list-dragging .pm-board-card:not(.cdk-drag-placeholder) {
+	transition: transform 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+html.dark .pm-board-cell.cdk-drop-list-dragging,
+.ion-palette-dark .pm-board-cell.cdk-drop-list-dragging {
+	background: rgba(var(--pm-col-tint-rgb, var(--ion-color-medium-rgb)), 0.22);
+}
+
+/* Dark: theme already sets --ion-background-color / feature surfaces — inherit */
+html.dark app-board,
+html.dark .pm-board-host,
+.ion-palette-dark app-board,
+.ion-palette-dark .pm-board-host {
+	--pm-page-bg: var(--ion-background-color, var(--main-background-top));
+	--pm-card-bg: var(--ion-item-background, var(--feature-background-top, var(--menu-background-bottom)));
+	--pm-text: var(--ion-text-color, var(--ion-color-light));
+	--pm-hairline: rgba(var(--ion-color-medium-rgb), 0.32);
+}
+
+html.dark .pm-board-pill,
+.ion-palette-dark .pm-board-pill {
+	background: rgba(var(--pm-col-tint-rgb, var(--ion-color-medium-rgb)), 0.28);
+}
+
+html.dark .pm-board-col-head.is-collapsed:not(.is-merged),
+.ion-palette-dark .pm-board-col-head.is-collapsed:not(.is-merged) {
+	background: rgba(var(--pm-col-tint-rgb, var(--ion-color-medium-rgb)), 0.28);
+}
+
+html.dark .pm-board-col-head.is-collapsed:not(.is-merged) .pm-board-pill,
+.ion-palette-dark .pm-board-col-head.is-collapsed:not(.is-merged) .pm-board-pill {
+	background: transparent;
+	box-shadow: none;
+}
+
+html.dark .pm-board-well-track,
+.ion-palette-dark .pm-board-well-track,
+html.dark .pm-board-collapsed-strip,
+.ion-palette-dark .pm-board-collapsed-strip {
+	background: rgba(var(--pm-col-tint-rgb, var(--ion-color-medium-rgb)), 0.14);
+}
+
+html.dark .pm-board-collapsed-strip:hover,
+.ion-palette-dark .pm-board-collapsed-strip:hover {
+	background: rgba(var(--pm-col-tint-rgb, var(--ion-color-medium-rgb)), 0.2);
+}
+
+/* NO_SWIM dark: 1 khối cùng tint */
+html.dark .pm-board:not(.has-swimlanes) .pm-board-col-head:not(.is-collapsed),
+.ion-palette-dark .pm-board:not(.has-swimlanes) .pm-board-col-head:not(.is-collapsed),
+html.dark .pm-board:not(.has-swimlanes) .pm-board-cell,
+.ion-palette-dark .pm-board:not(.has-swimlanes) .pm-board-cell {
+	background: rgba(var(--pm-col-tint-rgb, var(--ion-color-medium-rgb)), 0.14);
+}
+
+html.dark .pm-board-col-head.is-collapsed.is-merged .pm-board-col-toggle,
+.ion-palette-dark .pm-board-col-head.is-collapsed.is-merged .pm-board-col-toggle {
+	background: rgba(var(--pm-col-tint-rgb, var(--ion-color-medium-rgb)), 0.28);
+}
+

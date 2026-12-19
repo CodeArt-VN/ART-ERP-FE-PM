@@ -8,9 +8,10 @@ import { ShareModule } from 'src/app/share.module';
 import { TaskModalPage } from '../task-modal/task-modal.page';
 import { TaskComponentsModule } from './components/task-components.module';
 import { ListComponent } from './components/list/list.component';
+import { TaskViewConfigModalPage } from './task-view-config-modal/task-view-config-modal.page';
 
 @NgModule({
 	imports: [IonicModule, CommonModule, FormsModule, ShareModule, ReactiveFormsModule, TaskComponentsModule, RouterModule.forChild([{ path: '', component: TaskPage }])],
-	declarations: [TaskPage, TaskModalPage, ListComponent],
+	declarations: [TaskPage, TaskModalPage, ListComponent, TaskViewConfigModalPage],
 })
 export class TaskPageModule {}

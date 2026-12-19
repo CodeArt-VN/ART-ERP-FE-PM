@@ -88,80 +88,7 @@
 			</ng-select>
 		</div>
 	</app-page-message>
-	@if (pageConfig.isShowFeature && view.activeView) {
-	<ion-fab class="feature" vertical="top" [ngClass]="{'ion-hide-md-down': !pageConfig.isSubActive}" horizontal="end" slot="fixed">
-		@if (editView) {
-		<div class="ion-padding task-view-config">
-			<form class="task-view-config-form" [formGroup]="editView._formGroup">
-				<div class="task-view-config-body">
-					<app-form-control [field]="{id:'ViewName', type : 'text', label: 'View name', form : editView._formGroup }"></app-form-control>
-					<app-form-control
-						[field]="{id:'ViewType', type : 'ng-select', label: 'View type', form : editView._formGroup , dataSource: viewTypeDataSource,  bindLabel: 'Name',  bindValue: 'Code'}"
-					></app-form-control>
-					@if (editView._formGroup?.controls.ViewType.value) {
-					<ion-list class="task-view-config-filter" lines="none">
-						<ion-item lines="none">
-							<ion-label>{{ 'Config' | translate }}</ion-label>
-							<ion-button size="small" (click)="showFilterAdvanced()" title="{{'show-filter' | translate}}">
-								<ion-icon slot="icon-only" name="funnel"></ion-icon>
-							</ion-button>
-						</ion-item>
-					</ion-list>
-					} @if (editView._formGroup?.controls.ViewType.value == 'Board') {
-					<ion-list lines="none">
-						<app-form-control
-							[field]="{id:'Horizontal', type : 'ng-select', label: 'Horizontal', form : editView._formGroup , dataSource: statusGroupBy, bindLabel: 'Name', bindValue: 'Code'}"
-						></app-form-control>
-						<app-form-control
-							[field]="{id:'HorizontalOrder', type : 'ng-select', label: 'Horizontal order', form : editView._formGroup , dataSource: groupOrderDataSource, bindLabel: 'Name', bindValue: 'Code'}"
-						></app-form-control>
-						<app-form-control
-							[field]="{id:'Vertical', type : 'ng-select', label: 'Vertical', form : editView._formGroup , dataSource: statusGroupBy, bindLabel: 'Name', bindValue: 'Code'}"
-						></app-form-control>
-						<app-form-control
-							[field]="{id:'VerticalOrder', type : 'ng-select', label: 'Vertical order', form : editView._formGroup , dataSource: groupOrderDataSource, bindLabel: 'Name', bindValue: 'Code'}"
-						></app-form-control>
-					</ion-list>
-					@for (i of groupValue; track i) {
-					<ion-list lines="none">
-						<ion-list-header>
-							<ion-label>
-								<h3>{{ i.Name | translate }}</h3>
-							</ion-label>
-							@if (i.Name == 'Shown' && groupValue[0].Fields.length > 0) {
-							<ion-label (click)="hiddenAll()">
-								<h3 class="hidden-all">{{ 'Hide all' | translate }}</h3>
-							</ion-label>
-							}
-						</ion-list-header>
-						<ion-reorder-group [disabled]="false" (ionItemReorder)="doReorder($event, groupValue[0].Fields, i.Name)">
-							@for (g of i.Fields; track g) {
-							<ion-item class="item-status">
-								@if (i.Name !== 'Layout' && g.Enable) {
-								<ion-reorder slot="start"></ion-reorder>
-								}
-								<span class="icon-status">
-									<ion-icon class="menu-icon" [color]="$any(g).Color" [name]="$any(g).Icon || 'pricetag-outline'"></ion-icon>
-								</span>
-								<ion-label><h3>{{ g.Name | translate }}</h3></ion-label>
-								<ion-toggle slot="end" [checked]="g.Enable" (ionChange)="viewEnable(g)"></ion-toggle>
-							</ion-item>
-							}
-						</ion-reorder-group>
-					</ion-list>
-					} }
-				</div>
-				<ion-list class="task-view-actions" lines="none">
-					<div class="task-view-actions-inner">
-						<ion-button fill="outline" color="warning" (click)="cancelEditView()"> {{'Cancel' | translate}} </ion-button>
-						<ion-button (click)="saveView(editView)"> {{'Save' | translate}} </ion-button>
-					</div>
-				</ion-list>
-			</form>
-		</div>
-		}
-	</ion-fab>
-	} @if (items.length && pageConfig.showSpinner==false) {
+	@if (items.length && pageConfig.showSpinner==false) {
 	<div class="row-full shadow full-screen">
 		@if (isSegmentActive) { @if (view.activeView?.Type == 'List') {
 		<app-list
@@ -175,14 +102,16 @@
 		</app-list>
 		} @if (view.activeView?.Type == 'Board') {
 		<app-board
+			#boardRef
 			[_items]="items"
 			[showNameTask]="showNameTask"
 			[statusList]="this.space.statusList"
 			[groupByConfig]="this.groupByConfig"
 			[viewList]="this.statusGroupBy"
-			(loaded)="loadedData()"
+			(loaded)="loadDataCheckFilter()"
 			(openTask)="onOpenTask($event)"
 		></app-board>
+
 		} @if (view.activeView?.Type == 'Gantt') {
 		<app-gantt [items]="items" [linksData]="linksData" (openTask)="onOpenTask($event)" (loadDataGantt)="loadDataCheckFilter(true)"></app-gantt>
 		} }

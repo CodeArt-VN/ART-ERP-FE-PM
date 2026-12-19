@@ -1,24 +1,55 @@
 ::ng-deep {
+	app-data-table.pm-task-list .col-date {
+		max-width: 160px;
+	}
 
-    app-data-table .col-date {
-        max-width: 200px;
-    }
+	app-data-table.pm-task-list .col-status {
+		max-width: 140px;
+	}
 
-    .spacing-name {
-        display: none;
-    }
+	/* Hide empty optional columns without breaking content projection */
+	app-data-table.pm-task-list .pm-col-hidden,
+	app-data-table.pm-task-list .datatable-header-cell.pm-col-hidden,
+	app-data-table.pm-task-list .datatable-body-cell.pm-col-hidden {
+		display: none !important;
+		width: 0 !important;
+		min-width: 0 !important;
+		padding: 0 !important;
+		border: 0 !important;
+		overflow: hidden !important;
+	}
+
+	.spacing-name {
+		display: none;
+	}
+
+	.pm-status-pill {
+		border-radius: 999px;
+		padding: 5px 12px;
+		font-size: 12px;
+		font-weight: 700;
+		letter-spacing: 0.01em;
+		text-transform: none;
+		white-space: nowrap;
+		box-shadow: 0 0 0 1px rgba(var(--ion-color-dark-rgb, 34, 36, 40), 0.06);
+	}
+
+	/* In review / warning pills need readable contrast on light tables */
+	.pm-status-pill.ion-color-warning {
+		--color: #1a1a1a;
+		font-weight: 750;
+	}
 }
 
 @media screen and (max-width: 1164px) {
-    ::ng-deep {
-        datatable-body-cell.cell.col-name {
-            min-width: calc(100% + 100px) !important;
-        }
+	::ng-deep {
+		datatable-body-cell.cell.col-name {
+			min-width: calc(100% + 100px) !important;
+		}
 
-        .spacing-name {
-            display: inline-block;
-            padding-left: 16px;
-
-        }
-    }
+		.spacing-name {
+			display: inline-block;
+			padding-left: 16px;
+		}
+	}
 }

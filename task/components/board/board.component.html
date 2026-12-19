@@ -1,3 +1,179 @@
-<ion-content [fullscreen]="true" appScrollbarTheme class="scrollx">
-	<div id="kanban_here" style="height: 100%"></div>
+<!-- Nested under task ion-content: no fullscreen (avoids header pad → 2nd scrollbar); board scrolls on .pm-board only -->
+<ion-content [scrollY]="false" [scrollX]="false" appScrollbarTheme class="scrollx pm-board-host">
+	<div class="pm-board" [class.has-swimlanes]="hasSwimlanes" [class.is-dragging]="isBoardDragging" cdkDropListGroup cdkScrollable>
+		<div class="pm-board-col-headers">
+			@for (col of columns; track trackColumn($index, col)) {
+			<div
+				class="pm-board-col-head"
+				[class.is-collapsed]="col.collapsed"
+				[class.is-merged]="col.collapsed && !hasSwimlanes"
+				[style.--pm-col-tint]="col.tint"
+				[style.--pm-col-tint-rgb]="col.tintRgb"
+				[style.--pm-col-ink]="col.ink"
+			>
+				<button
+					type="button"
+					class="pm-board-col-toggle"
+					(click)="toggleColumn(col)"
+					[attr.aria-expanded]="!col.collapsed"
+					[attr.aria-label]="col.label"
+					[attr.title]="col.collapsed ? col.label + ' (' + col.count + ')' : col.label"
+				>
+					<span class="pm-board-pill">
+						<ion-icon class="pm-board-pill-icon" [name]="col.icon || 'radio-button-on'" aria-hidden="true"></ion-icon>
+						@if (!col.collapsed || !hasSwimlanes) {
+						<!-- Expanded, hoặc NO_SWIM collapsed (merge): hiện label -->
+						<span class="pm-board-pill-label">{{ col.label }}</span>
+						}
+					</span>
+					@if (!col.collapsed || !hasSwimlanes) {
+					<span class="pm-board-count">{{ col.count }}</span>
+					}
+				</button>
+				@if (!col.collapsed) {
+				<button
+					type="button"
+					class="pm-board-head-add"
+					(click)="openNewCardInColumn(col.id); $event.stopPropagation()"
+					[attr.aria-label]="'Add task' | translate"
+					[attr.title]="'Add task' | translate"
+				>
+					<ion-icon name="add-outline" aria-hidden="true"></ion-icon>
+				</button>
+				}
+			</div>
+			}
+		</div>
+
+		<div class="pm-board-lanes">
+			@for (lane of swimlanes; track trackLane($index, lane)) {
+			<section class="pm-board-swimlane" [class.is-collapsed]="lane.collapsed" [style.--pm-lane-tint]="lane.tint">
+				@if (hasSwimlanes) {
+				<header class="pm-board-division-head">
+					<button type="button" class="pm-board-row-toggle" (click)="toggleSwimlane(lane)" [attr.aria-expanded]="!lane.collapsed">
+						<ion-icon class="pm-board-row-chevron" [name]="lane.collapsed ? 'chevron-forward' : 'chevron-down'" aria-hidden="true"></ion-icon>
+						@if (group2Selected === 'Priority') {
+						<ion-icon class="pm-board-row-flag" name="flag" [style.color]="lane.tint" aria-hidden="true"></ion-icon>
+						}
+						<span class="pm-board-row-label">{{ lane.label }}</span>
+						<span class="pm-board-count">{{ lane.count }}</span>
+					</button>
+					<button
+						type="button"
+						class="pm-board-division-add"
+						(click)="openNewCardInLane(lane); $event.stopPropagation()"
+						[attr.aria-label]="'Add task' | translate"
+						[attr.title]="'Add task' | translate"
+					>
+						<ion-icon name="add-outline" aria-hidden="true"></ion-icon>
+					</button>
+				</header>
+				}
+
+				@if (!lane.collapsed) {
+				<div class="pm-board-lane-body">
+					<div class="pm-board-well-tracks" aria-hidden="true">
+						@for (col of columns; track trackColumn($index, col)) {
+						@if (col.collapsed) {
+						<div class="pm-board-well-spacer"></div>
+						} @else {
+						<div
+							class="pm-board-well-track"
+							[style.--pm-col-tint]="col.tint"
+							[style.--pm-col-tint-rgb]="col.tintRgb"
+						></div>
+						}
+						}
+					</div>
+					<div class="pm-board-row-cells">
+						@for (cell of lane.cells; track trackCell($index, cell)) {
+						@if (columnById(cell.columnId); as col) {
+						@if (col.collapsed) {
+							@if (hasSwimlanes) {
+							<!-- WITH_SWIM: chip sticky + dải theo lane -->
+							<button
+								type="button"
+								class="pm-board-collapsed-strip"
+								(click)="toggleColumn(col)"
+								[style.--pm-col-tint]="col.tint"
+								[style.--pm-col-tint-rgb]="col.tintRgb"
+								[style.--pm-col-ink]="col.ink"
+								[attr.aria-label]="col.label"
+								[attr.title]="col.label + ' (' + col.count + ')'"
+							>
+								@if (isFirstVisibleLane(lane)) {
+								<span class="pm-board-collapsed-strip-inner">
+									<span class="pm-board-collapsed-strip-label">{{ col.label }}</span>
+									<span class="pm-board-count">{{ col.count }}</span>
+								</span>
+								}
+							</button>
+							} @else {
+							<!-- NO_SWIM: không dải dài — khối ở sticky .is-merged; body giữ bề ngang 40px -->
+							<div class="pm-board-collapsed-track-spacer" aria-hidden="true"></div>
+							}
+						} @else {
+						<!-- cdkDropList = cả cell (well màu) — CDK elementFromPoint phải trúng list, không chỉ ôm card -->
+						<div
+							class="pm-board-cell"
+							[style.--pm-col-tint]="col.tint"
+							[style.--pm-col-tint-rgb]="col.tintRgb"
+							[style.--pm-col-ink]="col.ink"
+							cdkDropList
+							[id]="listId(cell.rowId, cell.columnId)"
+							[cdkDropListData]="cell.tasks"
+							(cdkDropListDropped)="onDrop($event, cell)"
+						>
+							<div class="pm-board-cell-stack">
+								<div class="pm-board-cell-body">
+									@for (task of cell.tasks; track trackTask($index, task)) {
+									<article
+										class="pm-board-card"
+										cdkDrag
+										[cdkDragData]="task"
+										(cdkDragStarted)="onCardDragStarted($event)"
+										(cdkDragEnded)="onCardDragEnded()"
+										(click)="onCardClick(task, $event)"
+									>
+										<div class="pm-board-card-title">{{ task.Name }}</div>
+										@if (!showOnlyTaskName) {
+										<div class="pm-board-card-meta" [class.is-stack]="isStackFields">
+											@for (field of visibleCardFields(task); track field.Code) {
+											<span
+												class="pm-board-meta-field"
+												[class.is-empty]="isFieldValueEmpty(task, field.Code)"
+												[class.is-overdue]="fieldIsOverdue(task, field.Code)"
+												[class.is-priority]="field.Code === 'Priority'"
+												[style.--pm-pri-color]="fieldPriorityColor(task, field.Code)"
+												[attr.title]="field.Name | translate"
+											>
+												<ion-icon [name]="fieldIcon(field)" aria-hidden="true"></ion-icon>
+												@if (field.Code === 'Priority' && !isStackFields) {
+												<span class="pm-board-sr-only">{{ fieldDisplayValue(task, field.Code) }}</span>
+												} @else {
+												<span>{{ fieldDisplayValue(task, field.Code) }}</span>
+												}
+											</span>
+											}
+										</div>
+										}
+									</article>
+									}
+								</div>
+								<button type="button" class="pm-board-add" (click)="openNewCardInCell(cell.columnId, cell.rowId)">
+									<span class="pm-board-add-plus" aria-hidden="true">+</span>
+									<span>{{ 'Add task' | translate }}</span>
+								</button>
+							</div>
+						</div>
+						}
+						}
+						}
+					</div>
+				</div>
+				}
+			</section>
+			}
+		</div>
+	</div>
 </ion-content>

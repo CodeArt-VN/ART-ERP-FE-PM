@@ -1,120 +1,395 @@
-.cell small {
-	/* border-left: solid 2px; */
-	margin-left: 5px;
-	padding: 2px 4px;
-	background-color: rgba(var(--ion-color-primary-rgb, 0, 0, 0), 0.1);
-	border-radius: 2px;
+:host {
+	lang: vi-VN;
 }
 
-.right {
-	margin-left: auto;
-	order: 2;
+.task-modal-content {
+	--padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
 }
 
-.col-code {
-	max-width: 120px !important;
-	min-width: 120px !important;
+/* —— View / review: document-first —— */
+.task-view {
+	display: flex;
+	flex-direction: column;
+	gap: 0;
+	padding: 0 0 20px;
+	min-height: 100%;
+	box-sizing: border-box;
 }
 
-form {
+/* Slim status strip — chips, not shout */
+.task-view-status {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 5px;
+	padding: 4px 16px 6px;
+}
+
+.task-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 7px;
+	border-radius: 999px;
+	font-size: 11px;
+	font-weight: 500;
+	letter-spacing: 0.01em;
+	line-height: 1.35;
+	color: var(--ion-color-medium-shade, #6d6f78);
+	background: rgba(var(--ion-color-medium-rgb, 152, 154, 162), 0.12);
+	border: 1px solid rgba(var(--ion-color-medium-rgb, 152, 154, 162), 0.16);
+}
+
+.task-chip-status {
+	color: var(--ion-color-primary-shade, #3880ff);
+	background: rgba(var(--ion-color-primary-rgb, 56, 128, 255), 0.12);
+	border-color: rgba(var(--ion-color-primary-rgb, 56, 128, 255), 0.2);
+}
+
+.task-chip-type ion-icon {
+	font-size: 12px;
 	margin: 0;
 }
 
-.filter .min-btn {
-	margin-left: 0 !important;
+.task-chip-id {
+	font-variant-numeric: tabular-nums;
+	font-weight: 400;
+	background: transparent;
+	border-color: transparent;
+	padding-inline: 2px;
+	color: var(--ion-color-medium);
+	opacity: 0.85;
 }
 
-.c-input {
-	outline: none;
-	display: block;
-	border-radius: 3px;
-	border: 1px solid var(--menu-right-border-color) !important;
-	padding: calc(10 / 16 * 0.5rem);
-	width: 100%;
-	height: unset !important;
-	text-overflow: ellipsis;
-	-webkit-box-sizing: border-box;
-	box-sizing: border-box;
-	-webkit-appearance: none;
-	-moz-appearance: none;
-	appearance: none;
-	background-color: var(--menu-background-bottom);
-
-	font-size: calc(10 / 16 * 1.3rem);
-	color: var(--ion-color-light-contrast);
-
-	// &::-webkit-inner-spin-button,
-	// &::-webkit-calendar-picker-indicator {
-	// 	//display: none;
-	// 	-webkit-appearance: none;
-	// }
-
-	&.ng-dirty:not(.no-check-dirty) {
-		border: 1px solid var(--ion-color-success) !important;
-	}
-
-	&.ng-invalid,
-	&.ng-invalid.ng-dirty:not(.no-check-dirty) {
-		border: 1px solid var(--ion-color-danger) !important;
-	}
-
-	&[readonly],
-	&[disabled],
-	&.disable,
-	&.ng-select-disabled {
-		background-color: var(--main-background-top);
-		opacity: 0.7;
-		color: var(--ion-color-medium);
-	}
-
-	&:focus,
-	&.ng-select-focused {
-		border: 1px solid var(--ion-color-primary) !important;
-	}
-
-	&.ng-select {
-		padding: 0;
-
-		.ng-select-container {
-			padding: calc(10 / 16 * 0.5rem);
-		}
-	}
-}
-
-.total {
+/* Meta sits under status so it never scrolls under a long Spec */
+.task-view-meta {
 	display: flex;
-	justify-content: center;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 2px 0;
+	padding: 0 16px 10px;
+	font-size: 11px;
+	font-weight: 400;
+	line-height: 1.4;
+	color: var(--ion-color-medium);
+}
+
+.task-view-meta-dates {
+	padding-top: 0;
+	padding-bottom: 10px;
+	margin-top: -6px;
+	opacity: 0.92;
+}
+
+/* Progress — dedicated visual (not a meta text chip) */
+.task-view-progress {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 0 16px 12px;
+}
+
+.task-view-progress-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.task-view-progress-label {
+	font-size: 10px;
+	font-weight: 400;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--ion-color-medium);
+	opacity: 0.8;
+}
+
+.task-view-progress-pct {
+	font-size: 13px;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+	letter-spacing: 0.01em;
+	color: var(--ion-text-color, #1a2330);
+	opacity: 0.88;
+}
+
+.task-view-progress-bar {
+	height: 6px;
+	border-radius: 999px;
+	overflow: hidden;
+	/* Track + fill use theme tokens — verified light & dark */
+	--background: rgba(var(--ion-color-medium-rgb, 152, 154, 162), 0.22);
+	--progress-background: var(--ion-color-primary, #3880ff);
+}
+
+:host ::ng-deep .task-view-progress-bar .progress,
+:host ::ng-deep .task-view-progress-bar .progress-buffer-bar {
+	border-radius: 999px;
+}
+
+.task-meta-seg {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 3px;
+	max-width: 100%;
+}
+
+.task-meta-label {
+	font-size: 10px;
+	font-weight: 400;
+	letter-spacing: 0.02em;
+	text-transform: uppercase;
+	color: var(--ion-color-medium);
+	opacity: 0.75;
+}
+
+.task-meta-value {
+	font-size: 12px;
+	font-weight: 400;
+	color: var(--ion-text-color, #1a2330);
+	opacity: 0.72;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	max-width: 12em;
+}
+
+.task-meta-dot {
+	margin: 0 5px;
+	opacity: 0.4;
+	font-weight: 400;
+	user-select: none;
+}
+
+/*
+ * Primary plane = Content / Remark
+ * Use item/menu surface (not sheet --ion-background) so paper lifts in
+ * both system dark (no .dark class) and explicit Light/Dark settings.
+ */
+.task-view-document {
+	flex: 1 1 auto;
+	margin: 0 12px;
+	padding: 20px 20px 24px;
+	min-height: 220px;
+	border-radius: 12px;
+	background: var(--ion-item-background, var(--menu-background-bottom, #fff));
+	border: 1px solid rgba(var(--ion-color-medium-rgb, 152, 154, 162), 0.22);
+	box-shadow:
+		0 1px 2px rgba(0, 0, 0, 0.04),
+		0 8px 20px rgba(0, 0, 0, 0.06);
+}
+
+.task-view-empty {
+	display: flex;
+	flex-direction: column;
 	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-height: 160px;
+	padding: 24px 12px;
+	text-align: center;
 }
 
-::ng-deep ion-header.padding-header > ion-toolbar {
-	--padding-start: 0px !important;
+.task-view-empty ion-icon {
+	font-size: 28px;
+	color: var(--ion-color-medium);
+	opacity: 0.55;
+	margin-bottom: 4px;
 }
 
-::ng-deep {
-	.flex-left > ion-icon {
-		padding-right: 10px;
+.task-view-empty-content {
+	margin: 0;
+	font-size: 14px;
+	font-weight: 400;
+	color: var(--ion-color-medium);
+}
+
+.task-view-empty-hint {
+	margin: 0;
+	font-size: 12px;
+	font-weight: 400;
+	color: var(--ion-color-medium);
+	opacity: 0.75;
+}
+
+/* Soft Spec preview — innerHtml bypasses encapsulation */
+:host ::ng-deep .task-remark-preview {
+	width: 100%;
+	min-height: 48px;
+	box-sizing: border-box;
+	font-size: 15px;
+	font-weight: 400 !important;
+	line-height: 1.7;
+	letter-spacing: 0.01em;
+	color: var(--ion-text-color, #1a2330);
+}
+
+:host ::ng-deep .task-remark-preview h1,
+:host ::ng-deep .task-remark-preview h2,
+:host ::ng-deep .task-remark-preview h3,
+:host ::ng-deep .task-remark-preview h4,
+:host ::ng-deep .task-remark-preview h5,
+:host ::ng-deep .task-remark-preview h6 {
+	margin: 1.25em 0 0.4em !important;
+	padding: 0 0 0.2em !important;
+	font-size: 11px !important;
+	font-weight: 500 !important;
+	line-height: 1.35 !important;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	color: var(--ion-color-medium) !important;
+	border: 0 !important;
+	border-bottom: 1px solid rgba(var(--ion-color-medium-rgb, 152, 154, 162), 0.18) !important;
+	background: none !important;
+}
+
+:host ::ng-deep .task-remark-preview h1:first-child,
+:host ::ng-deep .task-remark-preview h2:first-child,
+:host ::ng-deep .task-remark-preview h3:first-child {
+	margin-top: 0 !important;
+}
+
+:host ::ng-deep .task-remark-preview p,
+:host ::ng-deep .task-remark-preview li,
+:host ::ng-deep .task-remark-preview td,
+:host ::ng-deep .task-remark-preview th,
+:host ::ng-deep .task-remark-preview span,
+:host ::ng-deep .task-remark-preview div {
+	font-weight: 400 !important;
+	font-size: inherit !important;
+}
+
+:host ::ng-deep .task-remark-preview strong,
+:host ::ng-deep .task-remark-preview b {
+	font-weight: 500 !important;
+}
+
+:host ::ng-deep .task-remark-preview ul,
+:host ::ng-deep .task-remark-preview ol {
+	padding-left: 1.25em;
+	margin: 0.35em 0 0.75em;
+}
+
+:host ::ng-deep .task-remark-preview li + li {
+	margin-top: 0.2em;
+}
+
+:host ::ng-deep .task-remark-preview p {
+	margin: 0 0 0.7em !important;
+}
+
+:host ::ng-deep .task-remark-preview p:last-child {
+	margin-bottom: 0 !important;
+}
+
+:host ::ng-deep .task-remark-preview a {
+	font-weight: 400 !important;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+
+/*
+ * Theme variants — ART-ERP often runs system dark WITHOUT html.dark /
+ * .ion-palette-dark. Cover prefers-color-scheme + explicit classes.
+ */
+@media (prefers-color-scheme: dark) {
+	:host .task-view-document {
+		border-color: rgba(var(--ion-color-medium-rgb, 152, 154, 162), 0.3);
+		box-shadow:
+			0 1px 0 rgba(255, 255, 255, 0.04),
+			0 10px 24px rgba(0, 0, 0, 0.35);
 	}
 
-	.ng-value > ion-icon {
-		padding-right: 10px;
+	:host .task-chip {
+		background: rgba(var(--ion-color-medium-rgb, 152, 154, 162), 0.16);
 	}
 
-	.option > ion-icon {
-		padding-right: 10px;
+	:host .task-meta-value {
+		opacity: 0.78;
 	}
+
+	:host .task-view-progress-bar {
+		--background: rgba(var(--ion-color-medium-rgb, 152, 154, 162), 0.3);
+		--progress-background: var(--ion-color-primary, #74caff);
+	}
+
+	:host .task-view-progress-pct {
+		opacity: 0.92;
+	}
+}
+
+@media (prefers-color-scheme: light) {
+	:host .task-view-document {
+		border-color: rgba(var(--ion-color-medium-rgb, 152, 154, 162), 0.28);
+		box-shadow:
+			0 1px 2px rgba(0, 0, 0, 0.04),
+			0 6px 16px rgba(0, 0, 0, 0.05);
+	}
+
+	:host .task-view-progress-bar {
+		--background: rgba(var(--ion-color-medium-rgb, 152, 154, 162), 0.2);
+		--progress-background: var(--ion-color-primary, #3880ff);
+	}
+
+	:host .task-view-progress-pct {
+		color: var(--ion-text-color, #1a2330);
+		opacity: 0.9;
+	}
+}
+
+:host-context(html.dark) .task-view-document,
+:host-context(.ion-palette-dark) .task-view-document,
+body.dark .task-view-document {
+	border-color: rgba(var(--ion-color-medium-rgb, 152, 154, 162), 0.3);
+	box-shadow:
+		0 1px 0 rgba(255, 255, 255, 0.04),
+		0 10px 24px rgba(0, 0, 0, 0.35);
+}
+
+:host-context(html.dark) .task-view-progress-bar,
+:host-context(.ion-palette-dark) .task-view-progress-bar,
+body.dark .task-view-progress-bar {
+	--background: rgba(var(--ion-color-medium-rgb, 152, 154, 162), 0.3);
+	--progress-background: var(--ion-color-primary, #74caff);
+}
+
+:host-context(html.light) .task-view-progress-bar,
+:host-context(:not(.ion-palette-dark)):host-context(html.light) .task-view-progress-bar {
+	--background: rgba(var(--ion-color-medium-rgb, 152, 154, 162), 0.2);
+	--progress-background: var(--ion-color-primary, #3880ff);
+}
+
+/* —— Edit —— */
+.edit-box {
+	margin-bottom: 12px;
+}
+
+.edit-box ion-col {
+	padding-top: 4px;
+	padding-bottom: 4px;
+}
+
+.schedule-more-col {
+	display: flex;
+	justify-content: flex-start;
+	padding-top: 0 !important;
+}
+
+.schedule-more-col ion-button {
+	margin: 0;
+	text-transform: none;
+	font-weight: 500;
+	letter-spacing: 0;
 }
 
 .task-remark-editor {
-	--task-remark-height: 360px;
+	--task-remark-height: 220px;
 }
 
-.task-remark-toolbar {
-	--background: transparent;
-	--border-width: 0;
-	--min-height: 36px;
-	--padding-start: 0;
-	--padding-end: 0;
+:host ::ng-deep input[type='datetime-local'],
+:host ::ng-deep input[type='date'] {
+	font-variant-numeric: tabular-nums;
 }
 
 ::ng-deep .task-remark-editor {
@@ -158,6 +433,22 @@ form {
 		flex: 0 0 auto;
 	}
 
+	.ql-snow .ql-picker.ql-header .ql-picker-label::before,
+	.ql-snow .ql-picker.ql-size .ql-picker-label::before,
+	.ql-snow .ql-picker.ql-font .ql-picker-label::before,
+	.ql-snow .ql-picker.ql-header .ql-picker-item::before,
+	.ql-snow .ql-picker.ql-size .ql-picker-item::before,
+	.ql-snow .ql-picker.ql-font .ql-picker-item::before {
+		content: '' !important;
+	}
+
+	.ql-snow .ql-picker.ql-header .ql-picker-label,
+	.ql-snow .ql-picker.ql-size .ql-picker-label,
+	.ql-snow .ql-picker.ql-font .ql-picker-label {
+		min-width: 28px;
+		padding-right: 18px;
+	}
+
 	.ql-container {
 		flex: 1 1 auto;
 		height: auto !important;
@@ -170,17 +461,4 @@ form {
 		max-height: none !important;
 		overflow-y: auto;
 	}
-}
-
-.task-remark-preview {
-	width: 100%;
-	height: var(--task-remark-height, 360px);
-	border: 1px solid var(--menu-right-border-color);
-	border-radius: 4px;
-	background: var(--menu-background-bottom);
-	box-sizing: border-box;
-}
-
-.task-remark-actions {
-	margin-top: 12px;
 }

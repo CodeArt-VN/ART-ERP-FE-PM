@@ -1,50 +1,118 @@
-<ion-header [translucent]="true">
-	<ion-toolbar class="no-padding">
-		<ion-buttons slot="start" class="ion-hide-sm-down_">
-			<ion-button color="dark" class="ion-hide-sm-down"> {{'Task' | translate}} </ion-button>
-		</ion-buttons>
-
+<ion-header [translucent]="true" collapse="fade">
+	<ion-toolbar>
+		<ion-title>{{ item?.Name || ('Task' | translate) }}</ion-title>
 		<ion-buttons slot="primary">
-			@if (formGroup.controls.Id.value) {
-			<ion-button (click)="delete()">
-				<ion-icon color="danger" slot="icon-only" name="trash-outline"></ion-icon>
+			@if (!isEditMode && item?.Id && pageConfig.canEdit) {
+			<ion-button title="{{ 'Edit' | translate }}" (click)="enterEdit()">
+				<ion-icon slot="icon-only" name="create-outline"></ion-icon>
 			</ion-button>
 			}
-			<ion-button title="{{'Close' | translate}}" color="secondary" (click)="closeModal()">
+			<ion-button title="{{ 'Close' | translate }}" color="secondary" (click)="closeModal()">
 				<ion-icon slot="icon-only" name="close"></ion-icon>
 			</ion-button>
 		</ion-buttons>
 	</ion-toolbar>
 </ion-header>
-<ion-content appScrollbarTheme class="header-table" [fullscreen]="true">
-	<div class="main-view">
-		<ion-grid fixed>
-			@if (item) {
-			<form [formGroup]="formGroup">
-				<!-- Task detail -->
-				<ion-row class="hr-group">
-					<ion-col size="12" size-sm="12" size-md="12" size-xl="3">
-						<ion-list-header class="ion-no-padding">
-							<ion-label color="primary">{{'Task detail' | translate}}</ion-label>
-						</ion-list-header>
-					</ion-col>
-					<ion-col size="12" size-sm="6" size-xl="4">
-						<!-- Name -->
-						<app-form-control [field]="{id: 'Name', label: 'Name', type: 'text', form: formGroup }" (change)="saveChange()">
+
+<ion-content [fullscreen]="true" appScrollbarTheme class="task-modal-content" lang="vi-VN">
+	<div id="pm-task-modal" style="position: absolute; z-index: 30005"></div>
+
+	@if (!isEditMode && item?.Id) {
+	<!-- View / review: status → quiet meta → document paper -->
+	<div class="task-view">
+		<div class="task-view-status">
+			@if (viewStatusName) {
+			<span class="task-chip task-chip-status" [attr.data-color]="viewStatusColor">{{ viewStatusName | translate }}</span>
+			}
+			@if (viewPriorityName) {
+			<span class="task-chip">{{ viewPriorityName | translate }}</span>
+			}
+			@if (viewTypeName) {
+			<span class="task-chip task-chip-type">
+				@if (viewTypeIcon) {
+				<ion-icon [name]="viewTypeIcon" [color]="viewTypeColor"></ion-icon>
+				}
+				{{ viewTypeName | translate }}
+			</span>
+			}
+			@if (item?.Id) {
+			<span class="task-chip task-chip-id">#{{ item.Id }}</span>
+			}
+		</div>
+
+		@if (viewMetaSegments.length) {
+		<div class="task-view-meta">
+			@for (seg of viewMetaSegments; track seg.key; let last = $last) {
+			<span class="task-meta-seg">
+				<span class="task-meta-label">{{ seg.key | translate }}</span>
+				<span class="task-meta-value">{{ seg.value }}</span>
+			</span>
+			@if (!last) {
+			<span class="task-meta-dot" aria-hidden="true">·</span>
+			}
+			}
+		</div>
+		}
+		@if (hasViewProgress) {
+		<div class="task-view-progress" role="group" [attr.aria-label]="('Progress' | translate) + ' ' + viewProgressLabel">
+			<div class="task-view-progress-head">
+				<span class="task-view-progress-label">{{ 'Progress' | translate }}</span>
+				<span class="task-view-progress-pct">{{ viewProgressLabel }}</span>
+			</div>
+			<ion-progress-bar class="task-view-progress-bar" [value]="viewProgressRatio"></ion-progress-bar>
+		</div>
+		}
+		@if (viewDateSegments.length) {
+		<div class="task-view-meta task-view-meta-dates">
+			@for (seg of viewDateSegments; track seg.key; let last = $last) {
+			<span class="task-meta-seg">
+				<span class="task-meta-label">{{ seg.key | translate }}</span>
+				<span class="task-meta-value">{{ seg.value }}</span>
+			</span>
+			@if (!last) {
+			<span class="task-meta-dot" aria-hidden="true">·</span>
+			}
+			}
+		</div>
+		}
+
+		<article class="task-view-document">
+			@if (sanitizedRemark) {
+			<div [innerHtml]="sanitizedRemark" class="task-remark-preview"></div>
+			} @else {
+			<div class="task-view-empty">
+				<ion-icon name="document-text-outline" aria-hidden="true"></ion-icon>
+				<p class="task-view-empty-content">{{ 'No content yet' | translate }}</p>
+				@if (pageConfig.canEdit) {
+				<p class="task-view-empty-hint">{{ 'Edit to write content' | translate }}</p>
+				}
+			</div>
+			}
+		</article>
+	</div>
+	} @else if (item) {
+	<!-- Edit mode -->
+	<form [formGroup]="formGroup">
+		<div class="edit-box">
+			<ion-grid fixed>
+				<ion-row>
+					<ion-col size="12">
+						<app-form-control [field]="{ id: 'Name', label: 'Name', type: 'text', form: formGroup }">
 							@if (item?.Id) {
-							<small label>Id: {{item.Id}}</small>
+							<small label>Id: {{ item.Id }}</small>
 							}
 						</app-form-control>
-						<!-- Type -->
+					</ion-col>
+					<ion-col size="12" size-md="6">
 						<app-form-control
-							[field]="{id: 'Type', label: 'Type', type: 'ng-select', dataSource: formDataSources.Type, bindValue: 'Code', bindLabel: 'Name', form: formGroup }"
+							[field]="{ id: 'Type', label: 'Type', type: 'ng-select', dataSource: formDataSources.Type, bindValue: 'Code', bindLabel: 'Name', form: formGroup, appendTo: '#pm-task-modal' }"
 							(change)="changeType()"
 						>
 							<ng-template input-control-template ng-label-tmp let-i="item" let-search="searchTerm">
 								@if (i.Icon) {
 								<ion-icon [name]="i.Icon" slot="start" [color]="i.Color"></ion-icon>
 								}
-								<ion-text [color]="i.Color">{{ i[bindLabel ? bindLabel: 'Name'] | translate }}</ion-text>
+								<ion-text [color]="i.Color">{{ i[bindLabel ? bindLabel : 'Name'] | translate }}</ion-text>
 							</ng-template>
 							<ng-template input-control-template ng-option-tmp let-i="item" let-search="searchTerm">
 								@if (i) {
@@ -52,146 +120,191 @@
 									@if (i.Icon) {
 									<ion-icon [name]="i.Icon" slot="start"></ion-icon>
 									}
-									<ion-text [color]="i.Color || 'dark'" [ngOptionHighlight]="search">{{ i[bindLabel ? bindLabel: 'Name'] | translate }}</ion-text>
+									<ion-text [color]="i.Color || 'dark'" [ngOptionHighlight]="search">{{ i[bindLabel ? bindLabel : 'Name'] | translate }}</ion-text>
 								</ng-container>
 								}
 							</ng-template>
 						</app-form-control>
-						<!-- Status -->
-						<app-form-control
-							[field]="{id: 'Status', label: 'Status', type: 'ng-select-status', dataSource: formDataSources.Status, bindValue: 'Code', bindLabel: 'Name', form: formGroup ,
-              treeConfig: {searchFnDefault: true,isTree: true, isCollapsed: true}}"
-							(change)="saveChange()"
-						>
-						</app-form-control>
-						<!-- StartDate -->
-						<app-form-control [field]="{id: 'StartDate', type: 'datetime-local', label: 'Start date', form: formGroup }" (change)="changeStartDate()">
-						</app-form-control>
-						<!-- EndDate -->
-						<app-form-control [field]="{id: 'EndDate', type: 'datetime-local', label: 'End date', form: formGroup }" (change)="changeEndDate()"> </app-form-control>
-						<!-- Duration -->
-						<app-form-control [field]="{id: 'Duration', type: 'number', label: 'Duration', form: formGroup }" (change)="changeDuration()"> </app-form-control>
-						<!-- Deadline -->
-						<app-form-control [field]="{id: 'Deadline', type: 'datetime-local', label: 'Deadline', form: formGroup }" (change)="changeEndDate()"> </app-form-control>
 					</ion-col>
-					<ion-col size="12" size-sm="6" size-xl="4">
-						<!-- IDSpace -->
+					<ion-col size="12" size-md="6">
 						<app-form-control
-							[field]="{id: 'IDSpace', label: 'Space', type: 'ng-select', dataSource: formDataSources.IDSpace, bindValue: 'Id', bindLabel: 'Name', form: formGroup }"
-							(change)="saveChange()"
-						>
-						</app-form-control>
-						<!-- IDParent -->
-						<app-form-control
-							[field]="{id: 'IDParent', label: 'Parent', type: 'ng-select-async', clearable: true, dataSource: formDataSources.IDParent, bindValue: 'Id', bindLabel: 'Name', form: formGroup }"
-							(change)="changeParent()"
-						>
-							<ng-template input-control-template ng-option-tmp let-i="item" let-search="searchTerm">
-								@if (i) { @for (w of i?.levels; track w; let k = $index) { @if (k>0) {
-								<span class="spacing"></span>
-								} }
-								<ion-icon name="sub"></ion-icon><span [ngOptionHighlight]="search">&nbsp;{{i.Name}}</span>
-								}
-							</ng-template>
-						</app-form-control>
-						<!-- Owner -->
-						@if (formDataSources.IDOwner) {
-						<app-form-control
-							[field]="{id: 'IDOwner', type: 'ng-select-staff', label: 'Owner', form: formGroup, clearable: true, dataSource: formDataSources.IDOwner, bindValue: 'Id', bindLabel: 'FullName'}"
-							(change)="saveChange()"
+							[field]="{
+								id: 'Status',
+								label: 'Status',
+								type: 'ng-select-status',
+								dataSource: formDataSources.Status,
+								bindValue: 'Code',
+								bindLabel: 'Name',
+								form: formGroup,
+								appendTo: '#pm-task-modal',
+								treeConfig: { searchFnDefault: true, isTree: true, isCollapsed: true }
+							}"
 						></app-form-control>
-						}
-						<!-- Priority -->
+					</ion-col>
+					<ion-col size="12" size-md="6">
 						<app-form-control
-							[field]="{id: 'Priority', label: 'Priority', type: 'ng-select', dataSource: formDataSources.Priority, bindValue: 'Code', bindLabel: 'Name', form: formGroup }"
-							(change)="saveChange()"
+							[field]="{ id: 'Priority', label: 'Priority', type: 'ng-select', dataSource: formDataSources.Priority, bindValue: 'Code', bindLabel: 'Name', form: formGroup, appendTo: '#pm-task-modal' }"
 						>
 							<ng-template input-control-template ng-label-tmp let-i="item" let-search="searchTerm">
 								@if (i.Icon) {
 								<ion-icon [name]="i.Icon" slot="start" [color]="i.Color"></ion-icon>
 								}
-								<ion-text [color]="i.Color">{{ i[bindLabel ? bindLabel: 'Name'] | translate }}</ion-text>
+								<ion-text [color]="i.Color">{{ i[bindLabel ? bindLabel : 'Name'] | translate }}</ion-text>
 							</ng-template>
 							<ng-template input-control-template ng-option-tmp let-i="item" let-search="searchTerm">
-								@if (i) { @if (i.Icon) {
+								@if (i) {
+								@if (i.Icon) {
 								<ion-icon [name]="i.Icon" slot="start"></ion-icon>
 								}
-								<ion-text [color]="i.Color || 'dark'" [ngOptionHighlight]="search">{{ i[bindLabel ? bindLabel: 'Name'] | translate }}</ion-text>
+								<ion-text [color]="i.Color || 'dark'" [ngOptionHighlight]="search">{{ i[bindLabel ? bindLabel : 'Name'] | translate }}</ion-text>
 								}
 							</ng-template>
 						</app-form-control>
-						<!-- StartDatePlan -->
-						<app-form-control [field]="{id: 'StartDatePlan', type: 'datetime-local', label: 'Start date plan', form: formGroup }" (change)="changeStartDatePlan()">
-						</app-form-control>
-						<!-- EndDatePlan -->
-						<app-form-control [field]="{id: 'EndDatePlan', type: 'datetime-local', label: 'End date plan', form: formGroup }" (change)="changeEndDatePlan()">
-						</app-form-control>
-						<!-- DurationPlan -->
-						<app-form-control [field]="{id: 'DurationPlan', type: 'number', label: 'Duration plan', form: formGroup }" (change)="changeDurationPlan()">
-						</app-form-control>
 					</ion-col>
-				</ion-row>
-				<!-- Remark -->
-				<ion-row class="hr-group">
-					<ion-col size="12" size-sm="12" size-md="12" size-xl="3">
-						<ion-list-header class="ion-no-padding">
-							<ion-label color="primary">{{'Content' | translate}}</ion-label>
-						</ion-list-header>
+					<ion-col size="12" size-md="6">
+						@if (formDataSources.IDOwner) {
+						<app-form-control
+							[field]="{
+								id: 'IDOwner',
+								type: 'ng-select-staff',
+								label: 'Owner',
+								form: formGroup,
+								clearable: true,
+								dataSource: formDataSources.IDOwner,
+								bindValue: 'Id',
+								bindLabel: 'FullName',
+								appendTo: '#pm-task-modal'
+							}"
+						></app-form-control>
+						}
 					</ion-col>
-					<ion-col size="12" size-sm="12" size-md="10" size-lg="9" size-xl="8" class="task-remark-editor">
-						<ion-toolbar class="task-remark-toolbar">
-							<ion-buttons slot="end">
-								@if (!isEditRemark) {
-								<ion-button title="{{'Update' | translate}}" (click)="editRemark()">
-									<ion-icon size="medium" color="success" slot="icon-only" name="create-outline"></ion-icon>
-								</ion-button>
-								} @if (isEditRemark) {
-								<ion-button title="{{'Preview' | translate}}" (click)="previewRemark()">
-									<ion-icon size="medium" name="eye-outline"></ion-icon>
-								</ion-button>
+					<ion-col size="12" size-md="6">
+						<app-form-control
+							[field]="{
+								id: 'IDParent',
+								label: 'Parent',
+								type: 'ng-select-async',
+								clearable: true,
+								dataSource: formDataSources.IDParent,
+								bindValue: 'Id',
+								bindLabel: 'Name',
+								form: formGroup,
+								appendTo: '#pm-task-modal'
+							}"
+							(change)="changeParent()"
+						>
+							<ng-template input-control-template ng-option-tmp let-i="item" let-search="searchTerm">
+								@if (i) {
+								@for (w of i?.levels; track w; let k = $index) {
+								@if (k > 0) {
+								<span class="spacing"></span>
 								}
-							</ion-buttons>
-						</ion-toolbar>
-						@if (!isEditRemark) {
-						<div [innerHtml]="sanitizedRemark" class="ql-editor task-remark-preview"></div>
-						} @if (isEditRemark) {
-						<app-input-control
+								}
+								<ion-icon name="sub"></ion-icon><span [ngOptionHighlight]="search">&nbsp;{{ i.Name }}</span>
+								}
+							</ng-template>
+						</app-form-control>
+					</ion-col>
+					<ion-col size="12" size-md="6">
+						<app-form-control
+							[field]="{ id: 'IDSpace', label: 'Space', type: 'ng-select', dataSource: formDataSources.IDSpace, bindValue: 'Id', bindLabel: 'Name', form: formGroup, appendTo: '#pm-task-modal' }"
+						></app-form-control>
+					</ion-col>
+					<ion-col size="12" size-md="6">
+						<app-form-control [field]="{ id: 'StartDate', type: 'datetime-local', label: 'Start date', form: formGroup }" (change)="changeStartDate()"></app-form-control>
+					</ion-col>
+					@if (showScheduleField('EndDate')) {
+					<ion-col size="12" size-md="6">
+						<app-form-control [field]="{ id: 'EndDate', type: 'datetime-local', label: 'End date', form: formGroup }" (change)="changeEndDate()"></app-form-control>
+					</ion-col>
+					}
+					@if (showScheduleField('Duration')) {
+					<ion-col size="12" size-md="6">
+						<app-form-control [field]="{ id: 'Duration', type: 'number', label: 'Duration', form: formGroup }" (change)="changeDuration()"></app-form-control>
+					</ion-col>
+					}
+					@if (showScheduleField('Deadline')) {
+					<ion-col size="12" size-md="6">
+						<app-form-control [field]="{ id: 'Deadline', type: 'datetime-local', label: 'Deadline', form: formGroup }" (change)="changeEndDate()"></app-form-control>
+					</ion-col>
+					}
+					@if (showScheduleField('StartDatePlan')) {
+					<ion-col size="12" size-md="6">
+						<app-form-control [field]="{ id: 'StartDatePlan', type: 'datetime-local', label: 'Start date plan', form: formGroup }" (change)="changeStartDatePlan()"></app-form-control>
+					</ion-col>
+					}
+					@if (showScheduleField('EndDatePlan')) {
+					<ion-col size="12" size-md="6">
+						<app-form-control [field]="{ id: 'EndDatePlan', type: 'datetime-local', label: 'End date plan', form: formGroup }" (change)="changeEndDatePlan()"></app-form-control>
+					</ion-col>
+					}
+					@if (showScheduleField('DurationPlan')) {
+					<ion-col size="12" size-md="6">
+						<app-form-control [field]="{ id: 'DurationPlan', type: 'number', label: 'Duration plan', form: formGroup }" (change)="changeDurationPlan()"></app-form-control>
+					</ion-col>
+					}
+					@if (hasCollapsedScheduleFields) {
+					<ion-col size="12" class="schedule-more-col">
+						<ion-button fill="clear" size="small" (click)="expandScheduleFields()">
+							{{ 'More schedule fields' | translate }}
+						</ion-button>
+					</ion-col>
+					}
+					<ion-col size="12" class="task-remark-editor">
+						<app-form-control
 							[field]="{
 								id: 'Remark',
 								type: 'editor',
-								label: 'Remark',
-								placeholder: 'Remark',
+								label: 'Content',
+								placeholder: 'Content',
 								form: formGroup
 							}"
-						></app-input-control>
-						}
-						<div class="c-control ion-text-right task-remark-actions">
-							<label class="c-label" for=""></label>
-							<ion-button (click)="saveChange()">{{'Save' | translate}}</ion-button>
-						</div>
+						></app-form-control>
 					</ion-col>
 				</ion-row>
-				<!-- Other information -->
-				@if (formGroup.controls.Id) {
+
+				@if (formGroup.controls.Id.value) {
 				<ion-row class="hr-group">
-					<ion-col size="12" size-sm="12" size-md="12" size-xl="3">
+					<ion-col size="12">
 						<ion-list-header class="ion-no-padding">
-							<ion-label color="primary">{{'Other information' | translate}}</ion-label>
+							<ion-label color="primary">{{ 'Other information' | translate }}</ion-label>
 						</ion-list-header>
 					</ion-col>
-					<ion-col size="12" size-sm size-xl="4">
-						<app-form-control [field]="{id: 'CreatedBy', type: 'text', label: 'Created by', form: formGroup }"></app-form-control>
-						<app-form-control [field]="{id: 'CreatedDate', type: 'span-datetime', label: 'Created date', form: formGroup }"></app-form-control>
-						<app-form-control [field]="{id: 'ModifiedBy', type: 'text', label: 'Last modified by', form: formGroup }"></app-form-control>
-						<app-form-control [field]="{id: 'ModifiedDate', type: 'span-datetime', label: 'Last modified date', form: formGroup }"></app-form-control>
+					<ion-col size="12" size-md="6">
+						<app-form-control [field]="{ id: 'CreatedBy', type: 'text', label: 'Created by', form: formGroup }"></app-form-control>
+						<app-form-control [field]="{ id: 'CreatedDate', type: 'span-datetime', label: 'Created date', form: formGroup }"></app-form-control>
+						<app-form-control [field]="{ id: 'ModifiedBy', type: 'text', label: 'Last modified by', form: formGroup }"></app-form-control>
+						<app-form-control [field]="{ id: 'ModifiedDate', type: 'span-datetime', label: 'Last modified date', form: formGroup }"></app-form-control>
 					</ion-col>
-					<ion-col size="12" size-sm size-xl="4">
-						<app-form-control [field]="{id: 'IDBranch', type: 'branch-breadcrumbs', label: 'Branch', form: formGroup, dataSource: env.branchList }"></app-form-control>
+					<ion-col size="12" size-md="6">
+						<app-form-control [field]="{ id: 'IDBranch', type: 'branch-breadcrumbs', label: 'Branch', form: formGroup, dataSource: env.branchList }"></app-form-control>
 					</ion-col>
 				</ion-row>
 				}
-			</form>
-			}
-		</ion-grid>
-	</div>
+			</ion-grid>
+		</div>
+	</form>
+	}
 </ion-content>
+
+<ion-footer [translucent]="true" collapse="fade">
+	<ion-toolbar>
+		<div slot="start">
+			@if (item?.Id && pageConfig.canDelete) {
+			<ion-button fill="outline" (click)="delete()" color="danger">{{ 'Delete' | translate }}</ion-button>
+			}
+		</div>
+		<div slot="end">
+			@if (!isEditMode && item?.Id) {
+			@if (pageConfig.canEdit) {
+			<ion-button [strong]="true" (click)="enterEdit()">{{ 'Edit' | translate }}</ion-button>
+			}
+			} @else {
+			<ion-button fill="outline" color="warning" (click)="cancelEdit()">{{ 'Cancel' | translate }}</ion-button>
+			@if (pageConfig.canAdd || pageConfig.canEdit) {
+			<ion-button [strong]="true" (click)="saveChange()" [disabled]="!formGroup.dirty || submitAttempt">{{ 'Save' | translate }}</ion-button>
+			}
+			}
+		</div>
+	</ion-toolbar>
+</ion-footer>

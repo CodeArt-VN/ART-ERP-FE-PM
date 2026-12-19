@@ -1,10 +1,12 @@
-import { Component, Type, ViewEncapsulation, ChangeDetectionStrategy } from '@angular/core';
+import { Component, Type, ViewChild, ViewEncapsulation, ChangeDetectionStrategy } from '@angular/core';
 import { NavController, ModalController, AlertController, LoadingController, PopoverController } from '@ionic/angular/lazy';
 import { EnvService } from 'src/app/services/core/env.service';
 import { PageBase } from 'src/app/page-base';
 import { PM_SpaceProvider, PM_SpaceStatusProvider, PM_TaskLinkProvider, PM_TaskProvider, PM_ViewProvider, HRM_StaffProvider } from 'src/app/services/static/services.service';
 import { Location } from '@angular/common';
 import { TaskModalPage } from '../task-modal/task-modal.page';
+import { BoardComponent } from './components/board/board.component';
+import { TaskViewConfigModalPage } from './task-view-config-modal/task-view-config-modal.page';
 
 import { environment } from 'src/environments/environment';
 import { lib } from 'src/app/services/static/global-functions';
@@ -84,6 +86,82 @@ Segment change:
 	activeViewIndex;
 
 	isSegmentActive: boolean = true;
+	/** End-user customize whitelist (PM fields). CRM/system → Advanced. */
+	pmUserFieldCodes = [
+		'Name',
+		'Code',
+		'Type',
+		'SubType',
+		'Status',
+		'Priority',
+		'IDOwner',
+		'IDParent',
+		'StartDate',
+		'EndDate',
+		'Duration',
+		'StartDatePlan',
+		'EndDatePlan',
+		'DurationPlan',
+		'Deadline',
+		'Progress',
+		'Remark',
+	];
+
+	pmAdvancedFieldCodes = [
+		'Id',
+		'IDOpportunity',
+		'IDLead',
+		'IDProject',
+		'IDSpace',
+		'IDBranch',
+		'ExpectedRevenue',
+		'BudgetedCost',
+		'ActualCost',
+		'ActualRevenue',
+		'PredictedClosingDate',
+		'IsDeleted',
+		'IsDisabled',
+		'IsOpen',
+		'IsUnscheduled',
+		'IsSplited',
+		'CreatedBy',
+		'CreatedDate',
+		'ModifiedBy',
+		'ModifiedDate',
+		'Sort',
+		'DocumentType',
+		'IDLinkedDocument',
+	];
+
+	cardBannedFieldCodes = [
+		'Remark',
+		'Id',
+		'Code',
+		'DocumentType',
+		'IsDeleted',
+		'IsDisabled',
+		'IsOpen',
+		'IsUnscheduled',
+		'IsSplited',
+		'IDOpportunity',
+		'IDLead',
+		'IDProject',
+		'IDSpace',
+		'IDBranch',
+		'IDParent',
+		'ExpectedRevenue',
+		'BudgetedCost',
+		'ActualCost',
+		'ActualRevenue',
+		'PredictedClosingDate',
+		'CreatedBy',
+		'CreatedDate',
+		'ModifiedBy',
+		'ModifiedDate',
+		'Sort',
+		'IDLinkedDocument',
+	];
+
 	groupValue = [
 		{
 			Name: 'Shown',
@@ -94,15 +172,22 @@ Segment change:
 			Fields: [],
 		},
 		{
+			Name: 'Advanced',
+			Fields: [],
+			Collapsed: true,
+		},
+		{
 			Name: 'Layout',
 			Fields: [
 				{ Code: 'IsStackFields', Name: 'Stack Fields', Enable: false },
 				{ Code: 'IsEmptyFields', Name: 'Show Empty Fields', Enable: false },
 				{ Code: 'IsCollapseEmptyColumns', Name: 'Collapse Empty Columns', Enable: false },
+				{ Code: 'IsCollapseClosedColumns', Name: 'Collapse Closed Columns', Enable: false },
 				{ Code: 'IsColorColumns', Name: 'Color Columns', Enable: false },
 			],
 		},
 	];
+	advancedCollapsed = true;
 
 	viewTypeDataSource = [
 		{
@@ -139,6 +224,12 @@ Segment change:
 	isRevertingViewType: boolean = false;
 	isViewTypeConfigCleared: boolean = false;
 	showNameTask = false;
+	fieldSearch = '';
+	customizeSnapshot: any = null;
+	isCustomizing = false;
+	customizeModal: HTMLIonModalElement = null;
+	defaultBoardCardFieldCodes = ['Name', 'IDOwner'];
+	@ViewChild('boardRef') boardRef: BoardComponent;
 
 	toggleShowNameTask(event: any) {
 		this.showNameTask = !!event?.detail?.checked;
@@ -174,7 +265,19 @@ Segment change:
 			this.route.paramMap.subscribe((param) => {
 				this.id = param.get('id') != 'null' ? parseInt(param.get('id')) : null;
 				this.space.Id = param.get('space') != 'null' ? parseInt(param.get('space')) : null;
-				this.view.activeView.Name = param.get('view') != 'null' ? param.get('view') : null;
+				const viewName = param.get('view') != 'null' ? param.get('view') : null;
+				// Resolve Type/From/Sort from viewList so List/Board/Gantt mount correctly on URL change
+				if (viewName && this.view.viewList?.length) {
+					const matched = this.view.viewList.find((d) => d.Name == viewName);
+					if (matched) {
+						this.view.activeView = { ...matched };
+						this.activeViewIndex = this.view.viewList.findIndex((d) => d.Name == viewName);
+					} else {
+						this.view.activeView = { Name: viewName, Type: '', From: '', Sort: [] };
+					}
+				} else {
+					this.view.activeView = { Name: viewName, Type: '', From: '', Sort: [] };
+				}
 				if (this.space.activeSpace) this.refresh();
 			})
 		);
@@ -202,11 +305,23 @@ Segment change:
 					let taskList = values[1].data;
 					let viewData = this.normalizeTaskSchemaFields(values[2]?.Fields || []);
 					this.setSchemaFieldOrder(viewData);
-					this.statusGroupBy = viewData;
+					this.statusGroupBy = viewData.filter((field) => this.isPmGroupByField(field.Code));
 					this.schemaOriginal = this.cloneGroupValue(this.groupValue);
 					this.schemaOriginal.forEach((group) => {
 						if (group.Name == 'Hidden') {
-							group.Fields.push(...viewData.map((field) => ({ ...field })));
+							group.Fields.push(
+								...viewData
+									.filter((field) => this.isPmUserField(field.Code))
+									.map((field) => ({ ...field, Enable: false }))
+							);
+						}
+						if (group.Name == 'Advanced') {
+							group.Fields.push(
+								...viewData
+									.filter((field) => this.isPmAdvancedField(field.Code))
+									.map((field) => ({ ...field, Enable: false }))
+							);
+							group.Collapsed = true;
 						}
 					});
 
@@ -370,7 +485,7 @@ Segment change:
 								};
 								groupByInBoard.ViewConfig = this.viewConfig.ViewConfig.Views;
 								groupByInBoard.Id = this.viewConfig.Id;
-								this.groupByConfig = groupByInBoard;
+								this.setBoardGroupByConfig(groupByInBoard);
 							} else {
 								const jsonSpace = JSON.parse(this.space.activeSpace.ViewConfig) || {};
 
@@ -392,6 +507,7 @@ Segment change:
 												IsStackFields: item?.Layout?.Card?.IsStackFields || false,
 												IsEmptyFields: item?.Layout?.Card?.IsEmptyFields || false,
 												IsCollapseEmptyColumns: item?.Layout?.Card?.IsCollapseEmptyColumns || false,
+												IsCollapseClosedColumns: item?.Layout?.Card?.IsCollapseClosedColumns || false,
 												IsColorColumns: item?.Layout?.Card?.IsColorColumns || false,
 												Size: 'Medium',
 											},
@@ -413,7 +529,7 @@ Segment change:
 									ViewConfig: configSpace,
 									ActiveView: this.view.activeView,
 								};
-								this.groupByConfig = groupBySpace;
+								this.setBoardGroupByConfig(groupBySpace);
 							}
 						} else {
 							const jsonSpace = JSON.parse(this.space.activeSpace.ViewConfig) || {};
@@ -435,6 +551,7 @@ Segment change:
 											IsStackFields: item?.Layout?.Card?.IsStackFields || false,
 											IsEmptyFields: item?.Layout?.Card?.IsEmptyFields || false,
 											IsCollapseEmptyColumns: item?.Layout?.Card?.IsCollapseEmptyColumns || false,
+											IsCollapseClosedColumns: item?.Layout?.Card?.IsCollapseClosedColumns || false,
 											IsColorColumns: item?.Layout?.Card?.IsColorColumns || false,
 											Size: 'Medium',
 										},
@@ -456,7 +573,7 @@ Segment change:
 								ViewConfig: configSpace,
 								ActiveView: this.view.activeView,
 							};
-							this.groupByConfig = groupBySpace;
+							this.setBoardGroupByConfig(groupBySpace);
 						}
 					} else {
 						this.env.showMessage('Space not found!', 'warning');
@@ -546,8 +663,8 @@ Segment change:
 	}
 
 	async segmentChanged(event: any) {
-		if (this.pageConfig.isShowFeature) {
-			this.toggleFeature();
+		if (this.isCustomizing && this.customizeModal) {
+			await this.customizeModal.dismiss(null, 'cancel');
 		}
 		const selectedIdx = event.detail.value;
 		if (event.detail.value != 'addView') {
@@ -581,7 +698,7 @@ Segment change:
 				};
 				groupByInBoard.ViewConfig = this.viewConfig.ViewConfig.Views;
 				groupByInBoard.Id = this.viewConfig.Id;
-				this.groupByConfig = groupByInBoard;
+				this.setBoardGroupByConfig(groupByInBoard);
 			} else {
 				const jsonSpace = JSON.parse(this.space.activeSpace.ViewConfig) || {};
 				let configSpace = jsonSpace.Views.map((item) => {
@@ -602,6 +719,7 @@ Segment change:
 								IsStackFields: item?.Layout?.Card?.IsStackFields || false,
 								IsEmptyFields: item?.Layout?.Card?.IsEmptyFields || false,
 								IsCollapseEmptyColumns: item?.Layout?.Card?.IsCollapseEmptyColumns || false,
+								IsCollapseClosedColumns: item?.Layout?.Card?.IsCollapseClosedColumns || false,
 								IsColorColumns: item?.Layout?.Card?.IsColorColumns || false,
 								Size: item?.Layout?.Card?.Size || 'Medium',
 							},
@@ -622,7 +740,7 @@ Segment change:
 					ViewConfig: configSpace,
 					ActiveView: this.view.activeView,
 				};
-				this.groupByConfig = groupBySpace;
+				this.setBoardGroupByConfig(groupBySpace);
 			}
 		} else {
 			const jsonSpace = JSON.parse(this.space.activeSpace.ViewConfig) || {};
@@ -644,6 +762,7 @@ Segment change:
 							IsStackFields: item?.Layout?.Card?.IsStackFields || false,
 							IsEmptyFields: item?.Layout?.Card?.IsEmptyFields || false,
 							IsCollapseEmptyColumns: item?.Layout?.Card?.IsCollapseEmptyColumns || false,
+							IsCollapseClosedColumns: item?.Layout?.Card?.IsCollapseClosedColumns || false,
 							IsColorColumns: item?.Layout?.Card?.IsColorColumns || false,
 							Size: 'Medium',
 						},
@@ -665,7 +784,7 @@ Segment change:
 				ViewConfig: configSpace,
 				ActiveView: this.view.activeView,
 			};
-			this.groupByConfig = groupBySpace;
+			this.setBoardGroupByConfig(groupBySpace);
 		}
 		await this.loadDataCheckFilter();
 		this.isSegmentActive = false;
@@ -674,244 +793,255 @@ Segment change:
 		}, 50);
 	}
 
-	customizeView(type) {
-		this.pageConfig.isShowFeature = !this.pageConfig.isShowFeature;
+	async customizeView(type) {
+		if (this.isCustomizing && this.customizeModal) {
+			await this.customizeModal.dismiss(null, 'cancel');
+			return;
+		}
+
 		this.groupValue = this.cloneGroupValue(this.schemaOriginal);
 		this.resetBoardGroupBy();
 		this.lastViewType = null;
 		this.isViewTypeConfigCleared = false;
-		if (this.pageConfig.isShowFeature) {
-			if (type == 'add') {
-				// add
-				// Clear Advanced Filter when creating a new view
-				this.query._AdvanceConfig = {};
-				this.isViewCreated = false;
-				this.resetViewTypeConfig();
-				const view = {
-					Id: 0,
-					_formGroup: this.buildViewForm('', ''),
+		this.fieldSearch = '';
+		if (type == 'add') {
+			// Clear Advanced Filter when creating a new view
+			this.query._AdvanceConfig = {};
+			this.isViewCreated = false;
+			this.resetViewTypeConfig();
+			this.applyDefaultShownFields();
+			const view = {
+				Id: 0,
+				_formGroup: this.buildViewForm('', ''),
+			};
+			this.editView = view;
+			this.lastViewType = null;
+		} else {
+			// edit
+			let view = this.viewConfig?.ViewConfig?.Views?.find((d) => {
+				return d.Layout.View.Name == this.view.activeView.Name && d.Layout.View.Type == this.view.activeView.Type && d.Sort[0] == this.view.activeView.Sort[0];
+			});
+			if (view) {
+				this.setBoardGroupByFromView(view);
+				const customizeView = {
+					Id: this.viewConfig.Id,
+					_formGroup: this.buildViewForm(view.Layout.View.Name, view.Layout.View.Type),
 				};
-				this.editView = view;
-				this.lastViewType = null;
-			} else {
-				// edit
-				let view = this.viewConfig?.ViewConfig?.Views?.find((d) => {
-					return d.Layout.View.Name == this.view.activeView.Name && d.Layout.View.Type == this.view.activeView.Type && d.Sort[0] == this.view.activeView.Sort[0];
-				});
-				if (view) {
-					this.setBoardGroupByFromView(view);
-					const customizeView = {
-						Id: this.viewConfig.Id,
-						_formGroup: this.buildViewForm(view.Layout.View.Name, view.Layout.View.Type),
-					};
-					const shownGroup = this.groupValue.find((g) => g.Name == 'Shown');
-					const hiddenGroup = this.groupValue.find((g) => g.Name == 'Hidden');
-					const layoutGroup = this.groupValue.find((g) => g.Name == 'Layout');
-					const updateFields = (group) => {
-						if (group && group.Fields.length > 0) {
-							view.Fields.forEach((field) => {
-								const viewField = this.normalizeTaskSchemaField(field);
-								const existingField: any = group.Fields.find((f) => f.Code == viewField.Code);
-								if (existingField) {
-									//update Name, Icon, Color
-									existingField.Color = viewField.Color;
-									existingField.Icon = viewField.Icon;
-									existingField.Name = viewField.Name;
-									existingField.Enable = true;
-									// Add to Shown
-									if (!shownGroup.Fields.find((f) => f.Code == viewField.Code)) {
-										shownGroup.Fields.push(existingField);
-									}
-									// Remove from Hidden
-									hiddenGroup.Fields = hiddenGroup.Fields.filter((f) => f.Code !== viewField.Code);
+				const shownGroup = this.groupValue.find((g) => g.Name == 'Shown');
+				const hiddenGroup = this.groupValue.find((g) => g.Name == 'Hidden');
+				const layoutGroup = this.groupValue.find((g) => g.Name == 'Layout');
+				const updateFields = (group) => {
+					if (group && group.Fields.length > 0) {
+						(view.Fields || []).forEach((field) => {
+							const viewField = this.normalizeTaskSchemaField(field);
+							if (!viewField?.Code) {
+								return;
+							}
+							const existingField: any = group.Fields.find((f) => f.Code == viewField.Code);
+							if (existingField) {
+								//update Name, Icon, Color
+								existingField.Color = viewField.Color;
+								existingField.Icon = viewField.Icon;
+								existingField.Name = viewField.Name;
+								existingField.Enable = true;
+								// Add to Shown
+								if (!shownGroup.Fields.find((f) => f.Code == viewField.Code)) {
+									shownGroup.Fields.push(existingField);
 								}
-							});
-							shownGroup.Fields = shownGroup.Fields.filter((field) => {
-								const isInViewFields = view.Fields.some((viewField) => viewField.Code == field.Code);
-								if (!isInViewFields) {
-									field.Enable = false;
-									hiddenGroup.Fields.push(field);
-									return false; // Remove from shownGroup
-								}
-								return true; // Keep in shownGroup
-							});
-						}
-					};
-					const updateLayoutFields = (group) => {
-						if (group && group.Fields.length > 0 && view.Layout && view.Layout.Card) {
-							Object.keys(view.Layout.Card).forEach((cardKey) => {
-								const layoutField = group.Fields.find((f) => f.Code == cardKey);
-								if (layoutField) {
-									// Enable or disable based on Layout.Card value
-									layoutField.Enable = view.Layout.Card[cardKey];
-								}
-							});
-						}
-					};
-					updateFields(shownGroup);
-					updateFields(hiddenGroup);
-					updateLayoutFields(layoutGroup);
-					if (view.Fields.length == 0) {
-						const groupValue = this.groupValue.map((group) => {
-							if (group.Name == 'Hidden') {
-								//Hidden
-								const shownItems = this.groupValue.find((g) => g.Name == 'Shown')?.Fields || [];
-								shownItems.forEach((item) => (item.Enable = false));
-								return {
-									...group,
-									Fields: [...group.Fields, ...shownItems],
-								};
-							} else if (group.Name == 'Shown') {
-								//Shown
-								return {
-									Name: 'Shown',
-									Fields: [],
-								};
-							} else {
-								// Layout
-								return group;
+								// Remove from Hidden
+								hiddenGroup.Fields = hiddenGroup.Fields.filter((f) => f.Code !== viewField.Code);
 							}
 						});
-
-						this.groupValue = groupValue;
-					}
-					this.editView = customizeView;
-					this.lastViewType = view.Layout.View.Type || null;
-				} else {
-					let space = JSON.parse(this.space.activeSpace.ViewConfig);
-					let value = space.Views.find((d) => d.Layout.View.Name == this.view.activeView.Name && d.Sort[0] == this.view.activeView.Sort[0]);
-					if (!value) {
-						this.env.showMessage('View not found!', 'warning');
-						return;
-					}
-					this.setBoardGroupByFromView(value);
-					if (value.Fields) {
-						const customizeView = {
-							Id: this.space.Id,
-							_formGroup: this.buildViewForm(value.Layout.View.Name, value.Layout.View.Type),
-						};
-
-						const shownGroup = this.groupValue.find((g) => g.Name === 'Shown');
-						const hiddenGroup = this.groupValue.find((g) => g.Name === 'Hidden');
-						const layoutGroup = this.groupValue.find((g) => g.Name === 'Layout');
-
-						const allFields = [...(shownGroup.Fields || []), ...(hiddenGroup.Fields || [])];
-						const fieldMap = new Map<string, any>(allFields.map((f: any) => [f.Code, f]));
-
-						// Reset
-						shownGroup.Fields = [];
-						hiddenGroup.Fields = [];
-
-						fieldMap.forEach((field: any, code) => {
-							const matched = value.Fields.find((f) => f.Code === code);
-
-							if (matched) {
-								const viewField = this.normalizeTaskSchemaField(matched);
-								field.Name = viewField.Name;
-								field.Icon = viewField.Icon;
-								field.Color = viewField.Color;
-								field.Enable = true;
-								shownGroup.Fields.push(field);
-							} else {
+						shownGroup.Fields = shownGroup.Fields.filter((field) => {
+							const isInViewFields = (view.Fields || []).some((viewField) => viewField.Code == field.Code);
+							if (!isInViewFields) {
 								field.Enable = false;
 								hiddenGroup.Fields.push(field);
+								return false; // Remove from shownGroup
 							}
+							return true; // Keep in shownGroup
 						});
-
-						value.Fields.forEach((f) => {
-							if (!fieldMap.has(f.Code)) {
-								shownGroup.Fields.push({ ...this.normalizeTaskSchemaField(f), Enable: true });
-							}
-						});
-
-						if (layoutGroup && layoutGroup.Fields.length > 0 && value.Layout?.Card) {
-							Object.keys(value.Layout.Card).forEach((cardKey) => {
-								const layoutField = layoutGroup.Fields.find((f) => f.Code === cardKey);
-								if (layoutField) layoutField.Enable = !!value.Layout.Card[cardKey];
-							});
-						}
-
-						if (value.Fields.length === 0) {
-							hiddenGroup.Fields = [...hiddenGroup.Fields, ...shownGroup.Fields.map((f) => ({ ...f, Enable: false }))];
-							shownGroup.Fields = [];
-						}
-
-						this.editView = customizeView;
-						this.lastViewType = value.Layout.View.Type || null;
-					} else {
-						// case config
-						const groupValue = this.groupValue.map((group) => {
-							if (group.Name == 'Hidden') {
-								//Hidden
-								const shownItems = this.groupValue.find((g) => g.Name == 'Shown')?.Fields || [];
-								shownItems.forEach((item) => (item.Enable = false));
-								return {
-									...group,
-									Fields: [...group.Fields, ...shownItems],
-								};
-							} else if (group.Name == 'Shown') {
-								//Shown
-								return {
-									Name: 'Shown',
-									Fields: [],
-								};
-							} else {
-								// Layout
-								const layoutItems = group.Fields.map((item) => ({
-									...item,
-									Enable: false,
-								}));
-								return {
-									...group,
-									Fields: layoutItems,
-								};
-							}
-						});
-
-						this.groupValue = groupValue;
-
-						const view = {
-							Id: this.space.Id,
-							_formGroup: this.buildViewForm(value.Layout.View.Name, value.Layout.View.Type),
-						};
-						this.editView = view;
-						this.lastViewType = value.Layout.View.Type || null;
 					}
+				};
+				const updateLayoutFields = (group) => {
+					if (group && group.Fields.length > 0 && view.Layout && view.Layout.Card) {
+						Object.keys(view.Layout.Card).forEach((cardKey) => {
+							const layoutField = group.Fields.find((f) => f.Code == cardKey);
+							if (layoutField) {
+								// Enable or disable based on Layout.Card value
+								layoutField.Enable = view.Layout.Card[cardKey];
+							}
+						});
+					}
+				};
+				updateFields(shownGroup);
+				updateFields(hiddenGroup);
+				updateLayoutFields(layoutGroup);
+				if ((view.Layout?.View?.Type || this.view.activeView?.Type) == 'Board') {
+					const emptyField = layoutGroup?.Fields?.find((f) => f.Code == 'IsEmptyFields');
+					if (emptyField) {
+						// QC: Hiện trường trống default OFF
+						emptyField.Enable = false;
+					}
+					// Keep user Shown fields; only ensure Name+Owner present
+					this.ensureShownHasNameOwner();
+				}
+				this.editView = customizeView;
+				this.lastViewType = view.Layout.View.Type || null;
+			} else {
+				let space = JSON.parse(this.space.activeSpace.ViewConfig);
+				let value = space.Views.find((d) => d.Layout.View.Name == this.view.activeView.Name && d.Sort[0] == this.view.activeView.Sort[0]);
+				if (!value) {
+					this.env.showMessage('View not found!', 'warning');
+					return;
+				}
+				this.setBoardGroupByFromView(value);
+				if (value.Fields) {
+					const customizeView = {
+						Id: this.space.Id,
+						_formGroup: this.buildViewForm(value.Layout.View.Name, value.Layout.View.Type),
+					};
+
+					const shownGroup = this.groupValue.find((g) => g.Name === 'Shown');
+					const hiddenGroup = this.groupValue.find((g) => g.Name === 'Hidden');
+					const layoutGroup = this.groupValue.find((g) => g.Name === 'Layout');
+
+					const allFields = [...(shownGroup.Fields || []), ...(hiddenGroup.Fields || [])];
+					const fieldMap = new Map<string, any>(allFields.map((f: any) => [f.Code, f]));
+
+					// Reset
+					shownGroup.Fields = [];
+					hiddenGroup.Fields = [];
+
+					fieldMap.forEach((field: any, code) => {
+						const matched = value.Fields.find((f) => f.Code === code);
+
+						if (matched) {
+							const viewField = this.normalizeTaskSchemaField(matched);
+							field.Name = viewField.Name;
+							field.Icon = viewField.Icon;
+							field.Color = viewField.Color;
+							field.Enable = true;
+							shownGroup.Fields.push(field);
+						} else {
+							field.Enable = false;
+							hiddenGroup.Fields.push(field);
+						}
+					});
+
+					value.Fields.forEach((f) => {
+						if (!fieldMap.has(f.Code)) {
+							shownGroup.Fields.push({ ...this.normalizeTaskSchemaField(f), Enable: true });
+						}
+					});
+
+					if (layoutGroup && layoutGroup.Fields.length > 0 && value.Layout?.Card) {
+						Object.keys(value.Layout.Card).forEach((cardKey) => {
+							const layoutField = layoutGroup.Fields.find((f) => f.Code === cardKey);
+							if (layoutField) layoutField.Enable = !!value.Layout.Card[cardKey];
+						});
+					}
+
+					if ((value.Layout?.View?.Type || this.view.activeView?.Type) == 'Board') {
+						const emptyField = layoutGroup?.Fields?.find((f) => f.Code == 'IsEmptyFields');
+						if (emptyField) {
+							emptyField.Enable = false;
+						}
+						this.ensureShownHasNameOwner();
+					}
+
+					this.editView = customizeView;
+					this.lastViewType = value.Layout.View.Type || null;
+				} else {
+					this.applyDefaultShownFields();
+
+					const view = {
+						Id: this.space.Id,
+						_formGroup: this.buildViewForm(value.Layout.View.Name, value.Layout.View.Type),
+					};
+					this.editView = view;
+					this.lastViewType = value.Layout.View.Type || null;
 				}
 			}
-			this.sortHiddenFields();
 		}
+		this.sortHiddenFields();
+		this.isCustomizing = true;
+		this.applyLiveBoardConfig();
+		this.captureCustomizeSnapshot();
+
+		const modal = await this.modalController.create({
+			component: TaskViewConfigModalPage,
+			componentProps: { page: this },
+			cssClass: 'form-1column',
+			breakpoints: [0, 0.25, 0.5, 0.75, 1],
+			initialBreakpoint: 0.75,
+			handleBehavior: 'cycle',
+			expandToScroll: false,
+		});
+		this.customizeModal = modal;
+		await modal.present();
+		const { role } = await modal.onWillDismiss();
+		this.customizeModal = null;
+
+		if (role === 'cancel') {
+			this.restoreCustomizeSnapshot();
+		} else if (this.editView?._formGroup?.valid) {
+			// Silent persist on dismiss; giữ isCustomizing đến sau save để sync/live đúng
+			this.syncBoardGroupByFromForm();
+			await this.saveView(this.editView, true);
+		}
+
+		this.isCustomizing = false;
+		this.editView = null;
+		this.fieldSearch = '';
+		this.customizeSnapshot = null;
+		this.pageConfig.isSubActive = false;
 	}
 
 	hiddenAll() {
+		const shownItems = this.groupValue.find((g) => g.Name == 'Shown')?.Fields || [];
+		shownItems.forEach((item) => (item.Enable = false));
+		const userItems = shownItems.filter((item) => this.isPmUserField(item.Code));
+		const advancedItems = shownItems.filter((item) => this.isPmAdvancedField(item.Code));
+
 		const groupValue = this.groupValue.map((group) => {
 			if (group.Name == 'Hidden') {
-				//Hidden
-				const shownItems = this.groupValue.find((g) => g.Name == 'Shown')?.Fields || [];
-				shownItems.forEach((item) => (item.Enable = false));
 				return {
 					...group,
-					Fields: this.sortFieldsBySchema([...group.Fields, ...shownItems]),
+					Fields: this.sortFieldsBySchema([...group.Fields, ...userItems]),
 				};
-			} else if (group.Name == 'Shown') {
-				//Shown
+			}
+			if (group.Name == 'Advanced') {
+				return {
+					...group,
+					Fields: this.sortFieldsBySchema([...group.Fields, ...advancedItems]),
+					Collapsed: this.advancedCollapsed,
+				};
+			}
+			if (group.Name == 'Shown') {
 				return {
 					Name: 'Shown',
 					Fields: [],
 				};
-			} else {
-				// Layout
-				return group;
 			}
+			return group;
 		});
 
 		this.groupValue = groupValue;
+		this.applyLiveBoardConfig();
 	}
 
 	cancelEditView() {
-		this.pageConfig.isShowFeature = false;
+		if (this.customizeModal) {
+			this.customizeModal.dismiss(null, 'cancel');
+			return;
+		}
+		this.restoreCustomizeSnapshot();
+		this.isCustomizing = false;
 		this.pageConfig.isSubActive = false;
 		this.editView = null;
+		this.fieldSearch = '';
+		this.customizeSnapshot = null;
 	}
 
 	nav() {
@@ -920,8 +1050,9 @@ Segment change:
 	}
 
 	selectSpaceTask(event) {
-		// off toogle
-		this.pageConfig.isShowFeature = false;
+		if (this.customizeModal) {
+			this.customizeModal.dismiss(null, 'cancel');
+		}
 		if (this.selectedSpaceTask) {
 			if (event.Type == 'Space') {
 				this.space.Id = event.IDSpace;
@@ -945,34 +1076,48 @@ Segment change:
 		this.openTaskModal(event.Id, parent);
 	}
 
-	viewEnable(item: any) {
+	viewEnable(item: any, ev?: any) {
 		if (!item) {
 			return;
 		}
-		const layoutCode = ['IsStackFields', 'IsEmptyFields', 'IsCollapseEmptyColumns', 'IsColorColumns'];
-		item.Enable = !item.Enable;
+		const layoutCode = ['IsStackFields', 'IsEmptyFields', 'IsCollapseEmptyColumns', 'IsCollapseClosedColumns', 'IsColorColumns'];
+		if (ev?.detail && typeof ev.detail.checked === 'boolean') {
+			item.Enable = !!ev.detail.checked;
+		} else {
+			item.Enable = !item.Enable;
+		}
 		if (layoutCode.includes(item.Code)) {
+			this.editView?._formGroup?.markAsDirty();
+			this.applyLiveBoardConfig();
 			return;
 		}
 
-		const group = item.Enable ? 'Shown' : 'Hidden';
+		const offGroupName = this.isPmAdvancedField(item.Code) ? 'Advanced' : 'Hidden';
+		const group = item.Enable ? 'Shown' : offGroupName;
 		const targetGroup = this.groupValue.find((g) => g.Name == group);
-		const currentGroup = this.groupValue.find((g) => g.Name == (item.Enable ? 'Hidden' : 'Shown'));
+		const currentGroup =
+			this.groupValue.find((g) => g.Name == (item.Enable ? offGroupName : 'Shown')) ||
+			this.groupValue.find((g) => g.Name == (item.Enable ? 'Hidden' : 'Shown')) ||
+			this.groupValue.find((g) => g.Name == (item.Enable ? 'Advanced' : 'Shown'));
 
-		//remove
-		if (currentGroup) {
-			const index = currentGroup.Fields.findIndex((g) => g.Code == item.Code);
+		//remove from current bucket
+		['Shown', 'Hidden', 'Advanced'].forEach((name) => {
+			const bucket = this.groupValue.find((g) => g.Name == name);
+			if (!bucket) return;
+			const index = bucket.Fields.findIndex((g) => g.Code == item.Code);
 			if (index !== -1) {
-				currentGroup.Fields.splice(index, 1);
+				bucket.Fields.splice(index, 1);
 			}
-		}
+		});
 		//add
 		if (targetGroup) {
 			targetGroup.Fields.push(item);
-			if (targetGroup.Name == 'Hidden') {
+			if (targetGroup.Name == 'Hidden' || targetGroup.Name == 'Advanced') {
 				targetGroup.Fields = this.sortFieldsBySchema(targetGroup.Fields);
 			}
 		}
+		this.editView?._formGroup?.markAsDirty();
+		this.applyLiveBoardConfig();
 	}
 
 	doReorder(ev: any, fields: any[], nameGroup: string) {
@@ -986,6 +1131,8 @@ Segment change:
 		if (groupUpdate) {
 			groupUpdate.Fields = reorderedFields;
 		}
+		this.editView?._formGroup?.markAsDirty();
+		this.applyLiveBoardConfig();
 	}
 
 	buildViewForm(viewName: string, viewType: string) {
@@ -997,8 +1144,328 @@ Segment change:
 			Vertical: [this.boardGroupBy.Vertical.Code],
 			VerticalOrder: [this.boardGroupBy.Vertical.Sort],
 		});
-		formGroup.controls.ViewType.valueChanges.subscribe((viewType) => this.confirmViewTypeChange(viewType));
+		formGroup.controls.ViewType.valueChanges.subscribe((nextViewType) => this.confirmViewTypeChange(nextViewType));
+		['Horizontal', 'HorizontalOrder', 'Vertical', 'VerticalOrder'].forEach((key) => {
+			formGroup.controls[key].valueChanges.subscribe(() => this.applyLiveBoardConfig());
+		});
 		return formGroup;
+	}
+
+	getFilteredFields(group: any) {
+		const fields = group?.Fields || [];
+		if (group?.Name == 'Advanced' && this.advancedCollapsed && !(this.fieldSearch || '').trim()) {
+			return [];
+		}
+		const keyword = (this.fieldSearch || '').trim().toLowerCase();
+		if (!keyword || group?.Name == 'Layout') {
+			return fields;
+		}
+		return fields.filter((field) => {
+			const name = String(field?.Name || '').toLowerCase();
+			const code = String(field?.Code || '').toLowerCase();
+			return name.includes(keyword) || code.includes(keyword);
+		});
+	}
+
+	hasConfiguredCardFields(fields: any[] = []) {
+		return (fields || []).some((field) => !!field?.Code);
+	}
+
+	/** Board dump meta — Status/dates/type/progress must not stack on ClickUp-like cards. */
+	cardBoardDumpFieldCodes = [
+		'Status',
+		'Type',
+		'Progress',
+		'Duration',
+		'DurationPlan',
+		'StartDate',
+		'EndDate',
+		'StartDatePlan',
+		'EndDatePlan',
+		'Deadline',
+		'PredictedClosingDate',
+		'CreatedDate',
+		'ModifiedDate',
+		'Priority',
+	];
+
+	isBoardDumpField(code: string) {
+		const dateCodes = ['StartDate', 'EndDate', 'StartDatePlan', 'EndDatePlan', 'Deadline', 'PredictedClosingDate', 'CreatedDate', 'ModifiedDate'];
+		return !code || this.cardBannedFieldCodes.includes(code) || this.cardBoardDumpFieldCodes.includes(code) || dateCodes.includes(code);
+	}
+
+	isLegacyBoardCardDump(fields: any[] = []) {
+		const cleaned = (fields || []).filter((field) => !!field?.Code);
+		if (!cleaned.length) {
+			return true;
+		}
+		const usable = cleaned.filter((field) => !this.cardBannedFieldCodes.includes(field.Code));
+		if (usable.length === 0) {
+			return true;
+		}
+		const dumpCount = usable.filter((field) => this.isBoardDumpField(field.Code)).length;
+		return dumpCount >= 2;
+	}
+
+	ensureBoardCardDefaults(fields: any[] = []) {
+		const defaults = this.getDefaultBoardCardFields();
+		// Keep user's Shown list — only strip banned (Remark/Id/…). Do NOT wipe Priority/dates/Status
+		// via isBoardDumpField / isLegacyBoardCardDump (that made Customize look like a no-op).
+		const cleaned = (fields || []).filter((field) => !!field?.Code && !this.cardBannedFieldCodes.includes(field.Code));
+		if (!cleaned.length) {
+			return defaults.map((field, index) => ({ ...field, Sort: index + 1 }));
+		}
+
+		const nameField = cleaned.find((field) => field.Code == 'Name') || defaults.find((field) => field.Code == 'Name');
+		const rest = cleaned.filter((field) => field.Code != 'Name');
+		return [nameField, ...rest].filter(Boolean).map((field, index) => ({
+			Code: field.Code || '',
+			Name: field.Name || '',
+			Icon: field.Icon || '',
+			Color: field.Color || '',
+			Sort: index + 1,
+		}));
+	}
+
+	applyBoardCardDefaultsToViewConfigs(views: any[] = []) {
+		(views || []).forEach((view) => {
+			if (view?.Layout?.View?.Type != 'Board') {
+				return;
+			}
+			view.Fields = this.ensureBoardCardDefaults(view.Fields);
+			// Preserve Layout.Card flags from config / Customize — do not force IsEmptyFields off
+		});
+		return views;
+	}
+
+	setBoardGroupByConfig(config: any) {
+		if (config?.ViewConfig) {
+			this.applyBoardCardDefaultsToViewConfigs(config.ViewConfig);
+		}
+		this.groupByConfig = config;
+		return config;
+	}
+
+	/** Add Name+Owner to Shown if missing — never strip user-enabled fields. */
+	ensureShownHasNameOwner() {
+		const shownGroup = this.groupValue.find((g) => g.Name == 'Shown');
+		const hiddenGroup = this.groupValue.find((g) => g.Name == 'Hidden');
+		const advancedGroup = this.groupValue.find((g) => g.Name == 'Advanced');
+		if (!shownGroup) {
+			return;
+		}
+		['Name', 'IDOwner'].forEach((code) => {
+			if (shownGroup.Fields.some((f) => f.Code == code)) {
+				return;
+			}
+			let field =
+				(hiddenGroup?.Fields || []).find((f) => f.Code == code) ||
+				(advancedGroup?.Fields || []).find((f) => f.Code == code) ||
+				(this.statusGroupBy || []).find((f) => f.Code == code) ||
+				this.getDefaultBoardCardFields().find((f) => f.Code == code);
+			if (!field) {
+				return;
+			}
+			field = this.normalizeTaskSchemaField({ ...field, Enable: true });
+			if (hiddenGroup) {
+				hiddenGroup.Fields = (hiddenGroup.Fields || []).filter((f) => f.Code !== code);
+			}
+			if (advancedGroup) {
+				advancedGroup.Fields = (advancedGroup.Fields || []).filter((f) => f.Code !== code);
+			}
+			shownGroup.Fields = [field, ...(shownGroup.Fields || [])];
+		});
+		shownGroup.Fields = this.ensureBoardCardDefaults(shownGroup.Fields).map((ensuredField) => {
+			const existing = (shownGroup.Fields || []).find((f) => f.Code == ensuredField.Code) || ensuredField;
+			return { ...existing, ...ensuredField, Enable: true };
+		});
+	}
+
+	applyDefaultShownFields() {
+		const shownGroup = this.groupValue.find((g) => g.Name == 'Shown');
+		const hiddenGroup = this.groupValue.find((g) => g.Name == 'Hidden');
+		const advancedGroup = this.groupValue.find((g) => g.Name == 'Advanced');
+		if (!shownGroup || !hiddenGroup) {
+			return;
+		}
+
+		const ensured = this.ensureBoardCardDefaults(shownGroup.Fields);
+		const ensuredCodes = new Set(ensured.map((field) => field.Code));
+
+		(shownGroup.Fields || [])
+			.filter((field) => field?.Code && !ensuredCodes.has(field.Code))
+			.forEach((field) => {
+				field.Enable = false;
+				const target = this.isPmAdvancedField(field.Code) ? advancedGroup : hiddenGroup;
+				if (target && !target.Fields.find((existing) => existing.Code == field.Code)) {
+					target.Fields.push(field);
+				}
+			});
+
+		shownGroup.Fields = ensured.map((ensuredField) => {
+			let field: any =
+				(shownGroup.Fields || []).find((item) => item.Code == ensuredField.Code) ||
+				(hiddenGroup.Fields || []).find((item) => item.Code == ensuredField.Code) ||
+				(advancedGroup?.Fields || []).find((item) => item.Code == ensuredField.Code);
+			if (field) {
+				hiddenGroup.Fields = hiddenGroup.Fields.filter((item) => item.Code !== field.Code);
+				if (advancedGroup) {
+					advancedGroup.Fields = advancedGroup.Fields.filter((item) => item.Code !== field.Code);
+				}
+			} else {
+				const schemaField = (this.statusGroupBy || []).find((item) => item.Code == ensuredField.Code);
+				field = schemaField ? { ...schemaField } : { ...ensuredField };
+			}
+			field.Enable = true;
+			field.Name = ensuredField.Name || field.Name;
+			field.Icon = ensuredField.Icon || field.Icon || '';
+			field.Color = ensuredField.Color || field.Color || '';
+			field.Sort = ensuredField.Sort;
+			return this.normalizeTaskSchemaField(field);
+		});
+
+		if (hiddenGroup) {
+			hiddenGroup.Fields = this.sortFieldsBySchema(hiddenGroup.Fields.filter((f) => this.isPmUserField(f.Code)));
+		}
+		if (advancedGroup) {
+			advancedGroup.Fields = this.sortFieldsBySchema(
+				advancedGroup.Fields.filter((f) => this.isPmAdvancedField(f.Code)).map((f) => ({ ...f, Enable: false }))
+			);
+			advancedGroup.Collapsed = this.advancedCollapsed;
+		}
+
+	}
+
+	buildLiveBoardViewConfig() {
+		this.syncBoardGroupByFromForm();
+		const formValue = this.editView?._formGroup?.value || {};
+		const layoutFields = this.groupValue.find((g) => g.Name == 'Layout')?.Fields || [];
+		const shownFields = (this.groupValue.find((g) => g.Name == 'Shown')?.Fields || [])
+			.filter((field) => field?.Code)
+			.map((field: any, index: number) => ({
+				Code: field.Code || '',
+				Name: field.Name || '',
+				Icon: field.Icon || '',
+				Color: field.Color || '',
+				Sort: field.Sort || index + 1,
+			}));
+		const fields = this.ensureBoardCardDefaults(shownFields);
+
+		return {
+			Layout: {
+				View: {
+					Name: formValue.ViewName || this.view.activeView?.Name || '',
+					Type: formValue.ViewType || this.view.activeView?.Type || 'Board',
+					Icon: '',
+					Color: '',
+					IsPinned: false,
+					IsDefault: false,
+					IsActive: true,
+				},
+				Card: {
+					IsStackFields: !!layoutFields.find((f) => f.Code == 'IsStackFields' && f.Enable),
+					IsEmptyFields: !!layoutFields.find((f) => f.Code == 'IsEmptyFields' && f.Enable),
+					IsCollapseEmptyColumns: !!layoutFields.find((f) => f.Code == 'IsCollapseEmptyColumns' && f.Enable),
+					IsCollapseClosedColumns: !!layoutFields.find((f) => f.Code == 'IsCollapseClosedColumns' && f.Enable),
+					IsColorColumns: !!layoutFields.find((f) => f.Code == 'IsColorColumns' && f.Enable),
+					Size: 'Medium',
+				},
+			},
+			Fields: fields,
+			GroupBy: {
+				Group1: { Code: this.boardGroupBy.Horizontal.Code || '', Sort: this.boardGroupBy.Horizontal.Sort || '' },
+				Group2: this.boardGroupBy.Vertical.Code ? { Code: this.boardGroupBy.Vertical.Code, Sort: this.boardGroupBy.Vertical.Sort || '' } : null,
+			},
+			Sort: this.view.activeView?.Sort || [],
+		};
+	}
+
+	getDefaultBoardCardFields() {
+		return this.defaultBoardCardFieldCodes.map((code, index) => {
+			const schemaField = (this.statusGroupBy || []).find((f) => f.Code == code) || { Code: code, Name: code == 'IDOwner' ? 'Owner' : code };
+			const normalized = this.normalizeTaskSchemaField(schemaField);
+			return {
+				Code: normalized.Code || code,
+				Name: normalized.Name || code,
+				Icon: normalized.Icon || '',
+				Color: normalized.Color || '',
+				Sort: index + 1,
+			};
+		});
+	}
+
+	applyLiveBoardConfig() {
+		if (!this.editView || !this.isCustomizing) {
+			return;
+		}
+		const viewType = this.editView?._formGroup?.value?.ViewType || this.view.activeView?.Type;
+		if (viewType != 'Board' || !this.groupByConfig?.ViewConfig) {
+			return;
+		}
+
+		// Ng-select clear/change → form trước, boardGroupBy phải sync kẻo live/auto-save dùng giá trị cũ
+		this.syncBoardGroupByFromForm();
+
+		const liveConfig = this.buildLiveBoardViewConfig();
+		const activeSort = this.view.activeView?.Sort?.[0];
+		const viewIndex = this.groupByConfig.ViewConfig.findIndex(
+			(d) => d.Layout?.View?.Name == this.view.activeView?.Name && d.Layout?.View?.Type == this.view.activeView?.Type && d.Sort?.[0] == activeSort
+		);
+
+		if (viewIndex >= 0) {
+			this.groupByConfig.ViewConfig[viewIndex] = {
+				...this.groupByConfig.ViewConfig[viewIndex],
+				...liveConfig,
+				Sort: this.groupByConfig.ViewConfig[viewIndex].Sort,
+				Filter: this.groupByConfig.ViewConfig[viewIndex].Filter,
+			};
+		} else {
+			this.groupByConfig.ViewConfig = [...(this.groupByConfig.ViewConfig || []), { ...liveConfig, Sort: this.view.activeView?.Sort || [1] }];
+		}
+
+		this.refreshBoardLive();
+	}
+
+	refreshBoardLive() {
+		if (this.boardRef?.refreshFromConfig) {
+			this.boardRef.refreshFromConfig();
+			return;
+		}
+		if (this.view.activeView?.Type != 'Board') {
+			return;
+		}
+		this.isSegmentActive = false;
+		setTimeout(() => {
+			this.isSegmentActive = true;
+		}, 0);
+	}
+
+	captureCustomizeSnapshot() {
+		this.customizeSnapshot = {
+			groupValue: this.cloneGroupValue(this.groupValue),
+			boardGroupBy: JSON.parse(JSON.stringify(this.boardGroupBy)),
+			formValue: this.editView?._formGroup ? { ...this.editView._formGroup.getRawValue() } : null,
+			groupByConfigView: this.groupByConfig?.ViewConfig ? JSON.parse(JSON.stringify(this.groupByConfig.ViewConfig)) : null,
+			advanceConfig: this.query?._AdvanceConfig ? JSON.parse(JSON.stringify(this.query._AdvanceConfig)) : {},
+		};
+	}
+
+	restoreCustomizeSnapshot() {
+		if (!this.customizeSnapshot) {
+			return;
+		}
+		this.groupValue = this.cloneGroupValue(this.customizeSnapshot.groupValue || []);
+		this.boardGroupBy = JSON.parse(JSON.stringify(this.customizeSnapshot.boardGroupBy || { Horizontal: { Code: null, Sort: null }, Vertical: { Code: null, Sort: null } }));
+		if (this.groupByConfig && this.customizeSnapshot.groupByConfigView) {
+			this.groupByConfig.ViewConfig = this.applyBoardCardDefaultsToViewConfigs(
+				JSON.parse(JSON.stringify(this.customizeSnapshot.groupByConfigView))
+			);
+		}
+		if (this.editView?._formGroup && this.customizeSnapshot.formValue) {
+			this.editView._formGroup.patchValue(this.customizeSnapshot.formValue, { emitEvent: false });
+		}
+		this.query._AdvanceConfig = JSON.parse(JSON.stringify(this.customizeSnapshot.advanceConfig || {}));
+		this.refreshBoardLive();
 	}
 
 	resetViewTypeConfig() {
@@ -1006,15 +1473,27 @@ Segment change:
 		this.groupValue = sourceGroups.map((group) => {
 			const fields = (group.Fields || []).filter((f) => f.Code && f.Code.trim() !== '');
 			if (group.Name == 'Hidden') {
-				const shownGroup = sourceGroups.find((g) => g.Name === 'Shown');
-				const shownItems = (shownGroup?.Fields || []).filter((f) => f.Code && f.Code.trim() !== '');
+				const shownUser = ((sourceGroups.find((g) => g.Name === 'Shown')?.Fields || []) as any[])
+					.filter((f) => f.Code && this.isPmUserField(f.Code))
+					.map((item) => ({ ...item, Enable: false }));
 				const disabledHidden = fields.map((item) => ({ ...item, Enable: false }));
-				const disabledShown = shownItems.map((item) => ({ ...item, Enable: false }));
-				const merged = [...disabledHidden, ...disabledShown];
+				const merged = [...disabledHidden, ...shownUser].filter((f) => this.isPmUserField(f.Code));
 				const uniqueHidden = Array.from(new Map(merged.map((f) => [f.Code, f])).values());
 				return {
 					...group,
 					Fields: this.sortFieldsBySchema(uniqueHidden),
+				};
+			}
+			if (group.Name == 'Advanced') {
+				const shownAdv = ((sourceGroups.find((g) => g.Name === 'Shown')?.Fields || []) as any[])
+					.filter((f) => f.Code && this.isPmAdvancedField(f.Code))
+					.map((item) => ({ ...item, Enable: false }));
+				const disabledAdv = fields.map((item) => ({ ...item, Enable: false }));
+				const merged = [...disabledAdv, ...shownAdv].filter((f) => this.isPmAdvancedField(f.Code));
+				return {
+					...group,
+					Collapsed: true,
+					Fields: this.sortFieldsBySchema(Array.from(new Map(merged.map((f) => [f.Code, f])).values())),
 				};
 			}
 			if (group.Name == 'Shown') {
@@ -1028,6 +1507,7 @@ Segment change:
 				Fields: fields.map((item) => ({ ...item, Enable: false })),
 			};
 		});
+		this.advancedCollapsed = true;
 	}
 
 	normalizeTaskSchemaFields(fields: any[] = []) {
@@ -1050,15 +1530,70 @@ Segment change:
 		});
 	}
 
+	fieldLabelMap: Record<string, string> = {
+		IDOwner: 'Owner',
+		IDParent: 'Parent',
+		IDOpportunity: 'Opportunity',
+		IDLead: 'Lead',
+		IDProject: 'Project',
+		IDSpace: 'Space',
+		IDBranch: 'Branch',
+		EndDate: 'End date',
+		StartDate: 'Start date',
+		StartDatePlan: 'Start date plan',
+		EndDatePlan: 'End date plan',
+		DurationPlan: 'Duration plan',
+		ExpectedRevenue: 'Expected revenue',
+		BudgetedCost: 'Budgeted cost',
+		ActualCost: 'Actual cost',
+		ActualRevenue: 'Actual revenue',
+		PredictedClosingDate: 'Predicted closing date',
+		IsDeleted: 'Deleted',
+		IsDisabled: 'Disabled',
+		IsOpen: 'Open',
+		IsUnscheduled: 'Unscheduled',
+		IsSplited: 'Split',
+		DocumentType: 'Document type',
+		CreatedBy: 'Created by',
+		CreatedDate: 'Created date',
+		ModifiedBy: 'Last modified by',
+		ModifiedDate: 'Last modified date',
+		SubType: 'Sub type',
+	};
+
 	normalizeTaskSchemaField(field: any) {
+		const mappedName = this.fieldLabelMap[field?.Code];
+		const next = {
+			...field,
+			Name: mappedName || field?.Name || field?.Code,
+		};
 		if (field?.Code == 'IDOwner') {
-			return {
-				...field,
-				Name: 'Owner',
-				Icon: field.Icon || 'person-outline',
-			};
+			next.Icon = field.Icon || 'person-outline';
 		}
-		return field;
+		return next;
+	}
+
+	isPmUserField(code: string) {
+		return this.pmUserFieldCodes.includes(code);
+	}
+
+	isPmAdvancedField(code: string) {
+		if (this.pmAdvancedFieldCodes.includes(code)) {
+			return true;
+		}
+		return !!code && !this.isPmUserField(code) && !['IsStackFields', 'IsEmptyFields', 'IsCollapseEmptyColumns', 'IsCollapseClosedColumns', 'IsColorColumns'].includes(code);
+	}
+
+	isPmGroupByField(code: string) {
+		return ['Status', 'Priority', 'Type', 'IDOwner', 'StartDate', 'EndDate', 'SubType'].includes(code) || this.isPmUserField(code);
+	}
+
+	toggleAdvancedCollapsed() {
+		this.advancedCollapsed = !this.advancedCollapsed;
+		const advanced = this.groupValue.find((g) => g.Name == 'Advanced');
+		if (advanced) {
+			advanced.Collapsed = this.advancedCollapsed;
+		}
 	}
 
 	getSchemaFieldSortIndex(code: string) {
@@ -1096,6 +1631,10 @@ Segment change:
 			},
 			{ emitEvent: false }
 		);
+		if (this.editView?._formGroup?.value?.ViewType == 'Board') {
+			this.applyDefaultShownFields();
+			this.applyLiveBoardConfig();
+		}
 	}
 
 	hasViewTypeConfigData(viewType: string) {
@@ -1241,7 +1780,7 @@ Segment change:
 		}
 	}
 
-	async openTaskModal(taskId = 0, parentTask = null) {
+	async openTaskModal(taskId = 0, parentTask = null, options: { forceEdit?: boolean } = {}) {
 		const space = this.space;
 		const selectedSpaceTask = this.selectedSpaceTask;
 		let task = this.items.find((d) => d.Id == taskId);
@@ -1256,20 +1795,37 @@ Segment change:
 			await this.setStaffIsFilter(task);
 		}
 
+		const forceEdit = !!options?.forceEdit;
+		const isEditSheet = forceEdit || !(task?.Id > 0);
 		const modal = await this.modalController.create({
 			component: TaskModalPage,
 			componentProps: {
 				item: task,
 				space: space,
 				parentTask: parentTask ? parentTask : selectedSpaceTask.Type != 'Space' ? selectedSpaceTask : null,
+				forceEditMode: forceEdit,
 			},
-			cssClass: 'modal90',
+			cssClass: isEditSheet ? 'form-2columns' : 'form-1column',
+			breakpoints: [0, 0.25, 0.5, 0.75, 1],
+			initialBreakpoint: 0.75,
+			handleBehavior: 'cycle',
+			expandToScroll: false,
 		});
 
 		await modal.present();
 		const { data, role } = await modal.onWillDismiss();
-		if (role == 'confirm') {
-			//Process data
+		if (role === 'enter-edit') {
+			const reopenId = data?.Id || taskId;
+			await this.openTaskModal(reopenId, parentTask, { forceEdit: true });
+			return;
+		}
+		if (role === 'cancel-edit') {
+			const reopenId = data?.Id || taskId;
+			await this.openTaskModal(reopenId, parentTask);
+			return;
+		}
+		// Reload so List badges pick up BE status rollup on ancestors after Status save.
+		if (data || role == 'confirm' || role == 'update' || role == 'create' || role == 'saved') {
 			this.loadDataCheckFilter();
 		}
 	}
@@ -1458,7 +2014,7 @@ Segment change:
 		}
 	}
 
-	saveView(i) {
+	saveView(i, silent = false): Promise<void> {
 		//config template
 		const adv = this.query?._AdvanceConfig;
 		const filter = adv && Object.keys(adv).length ? [adv] : [];
@@ -1469,6 +2025,7 @@ Segment change:
 					IsStackFields: false,
 					IsEmptyFields: false,
 					IsCollapseEmptyColumns: false,
+					IsCollapseClosedColumns: false,
 					IsColorColumns: false,
 					Size: 'Medium',
 				}, // size set width card
@@ -1480,176 +2037,166 @@ Segment change:
 			Sort: [],
 		};
 		if (!i._formGroup.valid) {
-			this.env.showMessage('Please recheck information highlighted in red above', 'warning');
-		} else {
-			this.syncBoardGroupByFromForm();
-			config.Layout.View.Name = i._formGroup.value.ViewName;
-			config.Layout.View.Type = i._formGroup.value.ViewType;
-			config.Layout.View.IsActive = true;
-			config.Sort = this.view.activeView.Sort;
-			if (i._formGroup.value.ViewType == 'Board') {
-				config.GroupBy = {
-					Group1: { Code: this.boardGroupBy.Horizontal.Code || '', Sort: this.boardGroupBy.Horizontal.Sort || '' },
-					Group2: this.boardGroupBy.Vertical.Code ? { Code: this.boardGroupBy.Vertical.Code, Sort: this.boardGroupBy.Vertical.Sort || '' } : null,
-				};
-				config.Fields = this.groupValue
-					.find((g) => g.Name == 'Shown')
-					.Fields.map((field: any) => ({
-						Code: field.Code || '',
-						Name: field.Name || '',
-						Icon: field.Icon || '',
-						Color: field.Color || '',
-						Sort: field.Sort || '',
-					}));
-				const layoutGroup = this.groupValue.find((g) => g.Name == 'Layout').Fields;
-				layoutGroup.forEach((field: any) => {
-					if (field.Enable) {
-						switch (field.Code) {
-							case 'IsStackFields':
-								config.Layout.Card.IsStackFields = true;
-								break;
-							case 'IsEmptyFields':
-								config.Layout.Card.IsEmptyFields = true;
-								break;
-							case 'IsCollapseEmptyColumns':
-								config.Layout.Card.IsCollapseEmptyColumns = true;
-								break;
-							case 'IsColorColumns':
-								config.Layout.Card.IsColorColumns = true;
-								break;
-						}
-					}
-				});
+			if (!silent) {
+				this.env.showMessage('Please recheck information highlighted in red above', 'warning');
 			}
+			return Promise.resolve();
+		}
 
-			if (this.submitAttempt == false) {
-				this.submitAttempt = true;
-				let submitItem: any = {
-					Id: i.Id,
-				};
+		this.syncBoardGroupByFromForm();
+		config.Layout.View.Name = i._formGroup.value.ViewName;
+		config.Layout.View.Type = i._formGroup.value.ViewType;
+		config.Layout.View.IsActive = true;
+		config.Sort = this.view.activeView.Sort;
+		if (i._formGroup.value.ViewType == 'Board') {
+			const liveConfig = this.buildLiveBoardViewConfig();
+			config.GroupBy = liveConfig.GroupBy;
+			config.Fields = liveConfig.Fields;
+			config.Layout.Card = liveConfig.Layout.Card;
+		}
 
-				let isView = this.viewConfig?.ViewConfig?.Views?.find((d) => {
-					return d.Layout.View.Name == this.view.activeView.Name && d.Layout.View.Type == this.view.activeView.Type && d.Sort[0] == this.view.activeView.Sort[0];
-				});
+		if (this.submitAttempt) {
+			return Promise.resolve();
+		}
+		this.submitAttempt = true;
+		let submitItem: any = {
+			Id: i.Id,
+		};
 
-				if (isView || (isView && this.id)) {
-					if (!submitItem.Id) {
-						submitItem.Id = this.viewConfig.Id;
-						const existViews = this.viewConfig?.ViewConfig?.Views || [];
-						let newSortPosition = existViews.length > 0 ? Math.max(...existViews.map((view) => view.Sort?.[0] || 0)) + 1 : 1;
-						config.Sort = [newSortPosition];
-						submitItem.ViewConfig = JSON.stringify({
-							Views: [...existViews, config],
-						});
-					} else {
-						const existViews = this.viewConfig?.ViewConfig?.Views || [];
-						const updatedViews = existViews.map((view) => {
-							if (view.Sort[0] == config.Sort[0]) {
-								const updatedView = {
-									...view,
-									...config,
-									GroupBy: config.GroupBy,
-									Sort: view.Sort,
-								};
-								return updatedView;
-							}
-							return view;
-						});
+		let isView = this.viewConfig?.ViewConfig?.Views?.find((d) => {
+			return d.Layout.View.Name == this.view.activeView.Name && d.Layout.View.Type == this.view.activeView.Type && d.Sort[0] == this.view.activeView.Sort[0];
+		});
 
-						submitItem.ViewConfig = JSON.stringify({ Views: updatedViews });
-					}
-					submitItem.IDProject = this.id;
-					this.viewProvider
-						.save(submitItem)
-						.then((result: any) => {
-							this.editView.Id = result.Id;
-							if (result?.ViewConfig) {
-								this.viewConfig = {
-									...(this.viewConfig || {}),
-									Id: result.Id,
-									ViewConfig: JSON.parse(result.ViewConfig),
-								};
-							} else {
-								this.viewConfig = {
-									...(this.viewConfig || {}),
-									Id: result.Id,
-									ViewConfig: JSON.parse(submitItem.ViewConfig),
-								};
-							}
-							this.upsertViewList(config, 'View');
-							this.env.showMessage('View saved', 'success');
-							this.submitAttempt = false;
-							this.isViewCreated = true;
-							this.lastViewType = config.Layout.View.Type || null;
-							this.isViewTypeConfigCleared = false;
-							this.editView._formGroup.markAsPristine();
-							this.navToNewView(config.Layout.View.Name, config.Layout.View.Type, config.Sort[0]);
-						})
-						.catch((err) => {
-							this.env.showMessage('Cannot save, please try again', 'danger');
-							this.submitAttempt = false;
-						});
-				} else {
-					let submitItemSpace: any = {
-						Id: this.space.Id,
-					};
-
-					let spaceValue = JSON.parse(this.space.activeSpace.ViewConfig);
-
-					if (!submitItem.Id) {
-						const existSpaces = spaceValue.Views || [];
-
-						let newSortPosition = existSpaces.length > 0 ? Math.max(...existSpaces.map((view) => view.Sort?.[0] || 0)) + 1 : 1;
-						config.Sort = [newSortPosition];
-						submitItemSpace.ViewConfig = JSON.stringify({
-							Views: [...spaceValue.Views, config],
-						});
-					} else {
-						const existSpaces = spaceValue.Views || [];
-						const updatedSpaces = existSpaces.map((space) => {
-							//if (space.Layout.View.Type == config.Layout.View.Type && space.Sort[0] == config.Sort[0]) {
-							if (space.Sort[0] == config.Sort[0]) {
-								return {
-									...space,
-									...config,
-									GroupBy: config.GroupBy,
-									Sort: space.Sort,
-								};
-							}
-							return space;
-						});
-
-						submitItemSpace.ViewConfig = JSON.stringify({ Views: updatedSpaces });
-					}
-					this.spaceProvider
-						.save(submitItemSpace)
-						.then((result: any) => {
-							this.editView.Id = result.Id;
-
-							if (!submitItem.Id) {
-								this.space.activeSpace.ViewConfig = submitItemSpace.ViewConfig;
-							} else {
-								let configResult = JSON.parse(result.ViewConfig);
-								spaceValue.Views = configResult.Views;
-								this.space.activeSpace.ViewConfig = JSON.stringify(spaceValue);
-							}
-
-							this.upsertViewList(config, 'Space');
-							this.env.showMessage('View saved', 'success');
-							this.submitAttempt = false;
-							this.isViewCreated = true;
-							this.lastViewType = config.Layout.View.Type || null;
-							this.isViewTypeConfigCleared = false;
-							this.editView._formGroup.markAsPristine();
-							this.navToNewView(config.Layout.View.Name, config.Layout.View.Type, config.Sort[0]);
-						})
-						.catch((err) => {
-							this.env.showMessage('Cannot save, please try again', 'danger');
-							this.submitAttempt = false;
-						});
+		const afterSave = (resultId: any) => {
+			if (this.editView) {
+				this.editView.Id = resultId;
+			}
+			// Clear dirty trên form đang lưu (kể cả silent dismiss)
+			const fg = i?._formGroup || this.editView?._formGroup;
+			fg?.markAsPristine();
+			fg?.markAsUntouched();
+			this.submitAttempt = false;
+			this.isViewCreated = true;
+			this.lastViewType = config.Layout.View.Type || null;
+			this.isViewTypeConfigCleared = false;
+			// Snapshot = trạng thái đã lưu — Cancel không revert nhầm
+			if (this.isCustomizing && this.editView) {
+				this.captureCustomizeSnapshot();
+			}
+			if (!silent) {
+				this.env.showMessage('View saved', 'success');
+				this.applyLiveBoardConfig();
+				// Đang mở customize: giữ modal, không nav
+				if (!this.isCustomizing) {
+					this.navToNewView(config.Layout.View.Name, config.Layout.View.Type, config.Sort[0]);
 				}
 			}
+		};
+
+		if (isView || (isView && this.id)) {
+			if (!submitItem.Id) {
+				submitItem.Id = this.viewConfig.Id;
+				const existViews = this.viewConfig?.ViewConfig?.Views || [];
+				let newSortPosition = existViews.length > 0 ? Math.max(...existViews.map((view) => view.Sort?.[0] || 0)) + 1 : 1;
+				config.Sort = [newSortPosition];
+				submitItem.ViewConfig = JSON.stringify({
+					Views: [...existViews, config],
+				});
+			} else {
+				const existViews = this.viewConfig?.ViewConfig?.Views || [];
+				const updatedViews = existViews.map((view) => {
+					if (view.Sort[0] == config.Sort[0]) {
+						const updatedView = {
+							...view,
+							...config,
+							GroupBy: config.GroupBy,
+							Sort: view.Sort,
+						};
+						return updatedView;
+					}
+					return view;
+				});
+
+				submitItem.ViewConfig = JSON.stringify({ Views: updatedViews });
+			}
+			submitItem.IDProject = this.id;
+			return this.viewProvider
+				.save(submitItem)
+				.then((result: any) => {
+					if (result?.ViewConfig) {
+						this.viewConfig = {
+							...(this.viewConfig || {}),
+							Id: result.Id,
+							ViewConfig: JSON.parse(result.ViewConfig),
+						};
+					} else {
+						this.viewConfig = {
+							...(this.viewConfig || {}),
+							Id: result.Id,
+							ViewConfig: JSON.parse(submitItem.ViewConfig),
+						};
+					}
+					this.upsertViewList(config, 'View');
+					afterSave(result.Id);
+				})
+				.catch(() => {
+					if (!silent) {
+						this.env.showMessage('Cannot save, please try again', 'danger');
+					}
+					this.submitAttempt = false;
+				});
 		}
+
+		let submitItemSpace: any = {
+			Id: this.space.Id,
+		};
+
+		let spaceValue = JSON.parse(this.space.activeSpace.ViewConfig);
+
+		if (!submitItem.Id) {
+			const existSpaces = spaceValue.Views || [];
+
+			let newSortPosition = existSpaces.length > 0 ? Math.max(...existSpaces.map((view) => view.Sort?.[0] || 0)) + 1 : 1;
+			config.Sort = [newSortPosition];
+			submitItemSpace.ViewConfig = JSON.stringify({
+				Views: [...spaceValue.Views, config],
+			});
+		} else {
+			const existSpaces = spaceValue.Views || [];
+			const updatedSpaces = existSpaces.map((space) => {
+				if (space.Sort[0] == config.Sort[0]) {
+					return {
+						...space,
+						...config,
+						GroupBy: config.GroupBy,
+						Sort: space.Sort,
+					};
+				}
+				return space;
+			});
+
+			submitItemSpace.ViewConfig = JSON.stringify({ Views: updatedSpaces });
+		}
+		return this.spaceProvider
+			.save(submitItemSpace)
+			.then((result: any) => {
+				if (!submitItem.Id) {
+					this.space.activeSpace.ViewConfig = submitItemSpace.ViewConfig;
+				} else {
+					let configResult = JSON.parse(result.ViewConfig);
+					spaceValue.Views = configResult.Views;
+					this.space.activeSpace.ViewConfig = JSON.stringify(spaceValue);
+				}
+
+				this.upsertViewList(config, 'Space');
+				afterSave(result.Id);
+			})
+			.catch(() => {
+				if (!silent) {
+					this.env.showMessage('Cannot save, please try again', 'danger');
+				}
+				this.submitAttempt = false;
+			});
 	}
 
 	upsertViewList(config: any, from: string) {
@@ -1700,7 +2247,7 @@ Segment change:
 						};
 						groupByInBoard.ViewConfig = this.viewConfig.ViewConfig.Views;
 						groupByInBoard.Id = this.viewConfig.Id;
-						this.groupByConfig = groupByInBoard;
+						this.setBoardGroupByConfig(groupByInBoard);
 					} else {
 						const jsonSpace = JSON.parse(this.space.activeSpace.ViewConfig) || {};
 						let configSpace = jsonSpace.Views.map((item) => {
@@ -1721,6 +2268,7 @@ Segment change:
 										IsStackFields: item?.Layout?.Card?.IsStackFields || false,
 										IsEmptyFields: item?.Layout?.Card?.IsEmptyFields || false,
 										IsCollapseEmptyColumns: item?.Layout?.Card?.IsCollapseEmptyColumns || false,
+										IsCollapseClosedColumns: item?.Layout?.Card?.IsCollapseClosedColumns || false,
 										IsColorColumns: item?.Layout?.Card?.IsColorColumns || false,
 										Size: item?.Layout?.Card?.Size || 'Medium',
 									},
@@ -1741,7 +2289,7 @@ Segment change:
 							ViewConfig: configSpace,
 							ActiveView: this.view.activeView,
 						};
-						this.groupByConfig = groupBySpace;
+						this.setBoardGroupByConfig(groupBySpace);
 					}
 				} else {
 					const jsonSpace = JSON.parse(this.space.activeSpace.ViewConfig) || {};
@@ -1763,6 +2311,7 @@ Segment change:
 									IsStackFields: item?.Layout?.Card?.IsStackFields || false,
 									IsEmptyFields: item?.Layout?.Card?.IsEmptyFields || false,
 									IsCollapseEmptyColumns: item?.Layout?.Card?.IsCollapseEmptyColumns || false,
+									IsCollapseClosedColumns: item?.Layout?.Card?.IsCollapseClosedColumns || false,
 									IsColorColumns: item?.Layout?.Card?.IsColorColumns || false,
 									Size: 'Medium',
 								},
@@ -1784,7 +2333,7 @@ Segment change:
 						ViewConfig: configSpace,
 						ActiveView: this.view.activeView,
 					};
-					this.groupByConfig = groupBySpace;
+					this.setBoardGroupByConfig(groupBySpace);
 				}
 				this.loadDataCheckFilter();
 			}

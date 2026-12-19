@@ -24,6 +24,21 @@ export class ListComponent extends PageBase {
 	itemsView = [];
 	isAllRowOpened = true;
 
+	showOwnerColumn = true;
+	showEndDateColumn = true;
+	showDurationColumn = true;
+
+	/** Status codes → high-contrast Ionic badge colors (In review must not look flat/dark). */
+	statusBadgeColorMap: Record<string, string> = {
+		Open: 'primary',
+		InProgress: 'secondary',
+		'In progress': 'secondary',
+		InReview: 'warning',
+		'In review': 'warning',
+		Done: 'success',
+		Closed: 'medium',
+	};
+
 	constructor(
 		public pageProvider: PM_TaskProvider,
 		public branchProvider: BRA_BranchProvider,
@@ -49,20 +64,51 @@ export class ListComponent extends PageBase {
 	}
 
 	loadedData(event) {
-		this.items.forEach((i) => {
+		(this.items || []).forEach((i) => {
 			i.Avatar = i._Staff?.Code ? environment.staffAvatarsServer + i._Staff?.Code + '.jpg' : 'assets/avartar-empty.jpg';
 			i.Email = i._Staff?.Email ? i._Staff?.Email.replace(environment.loginEmail, '') : '';
-			i.StatusText = lib.getAttrib(i.Status, this.statusList, 'Name', '--', 'Code');
-			i.StatusColor = lib.getAttrib(i.Status, this.statusList, 'Color', 'dark', 'Code');
+			i.StatusText = lib.getAttrib(i.Status, this.statusList, 'Name', i.Status || '--', 'Code');
+			const rawColor = lib.getAttrib(i.Status, this.statusList, 'Color', '', 'Code');
+			i.StatusColor = this.resolveStatusBadgeColor(i.Status, i.StatusText, rawColor);
 			i.TypeText = lib.getAttrib(i.Type, this.typeList, 'Name', '--', 'Code');
 			i.TypeIcon = lib.getAttrib(i.Type, this.typeList, 'Icon', 'flash', 'Code');
 		});
+
+		const rows = this.items || [];
+		this.showOwnerColumn = rows.some((i) => !!i._Staff?.FullName);
+		this.showEndDateColumn = rows.some((i) => !!i.EndDate);
+		this.showDurationColumn = rows.some((i) => i.Duration !== null && i.Duration !== undefined && i.Duration !== '');
+
 		this.itemsState = [];
-		this.buildFlatTree(this.items, this.itemsState, this.isAllRowOpened).then((resp: any) => {
+		this.buildFlatTree(rows, this.itemsState, this.isAllRowOpened).then((resp: any) => {
 			this.itemsState = resp;
 		});
 		super.loadedData(event);
 	}
+
+	resolveStatusBadgeColor(code: string, statusText: string, rawColor: string): string {
+		const mapped = this.statusBadgeColorMap[code] || this.statusBadgeColorMap[statusText];
+		if (mapped) {
+			return mapped;
+		}
+		if (!rawColor || rawColor === 'dark' || rawColor === 'light' || rawColor === 'medium') {
+			return 'warning';
+		}
+		return rawColor;
+	}
+
+	ownerColumnClass() {
+		return this.showOwnerColumn ? 'col-name' : 'col-name pm-col-hidden';
+	}
+
+	endDateColumnClass() {
+		return this.showEndDateColumn ? 'col-date' : 'col-date pm-col-hidden';
+	}
+
+	durationColumnClass() {
+		return this.showDurationColumn ? 'col-number bold' : 'col-number bold pm-col-hidden';
+	}
+
 	@Output() loadMoreDataList = new EventEmitter();
 	loadMoreData(event: any) {
 		this.loadMoreDataList.emit(event);

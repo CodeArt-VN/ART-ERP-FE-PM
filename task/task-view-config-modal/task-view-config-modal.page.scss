@@ -1,0 +1,53 @@
+.clickable {
+	cursor: pointer;
+}
+
+.advanced-chevron {
+	vertical-align: middle;
+	margin-right: 4px;
+	font-size: 14px;
+}
+
+.config-filter-row {
+	padding-top: 0;
+	padding-bottom: 0;
+}
+
+.config-filter-item {
+	--padding-start: 0;
+	--inner-padding-end: 0;
+	--background: transparent;
+	margin: 0;
+}
+
+.config-filter-item ion-label {
+	color: var(--ion-color-medium);
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.task-field-search {
+	margin: 4px 12px 8px;
+}
+
+.task-field-search ion-searchbar {
+	padding: 0;
+	--box-shadow: none;
+	--background: var(--ion-color-light, #f4f5f8);
+	--border-radius: 10px;
+	min-height: 42px;
+}
+
+.item-status {
+	--min-height: 44px;
+}
+
+.item-status .menu-icon {
+	margin-inline-end: 8px;
+	font-size: 18px;
+}
+
+.ios-settings-head .clickable {
+	display: inline-flex;
+	align-items: center;
+}

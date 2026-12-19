@@ -1,4 +1,4 @@
-import { Component, ChangeDetectorRef, SecurityContext, Type, ChangeDetectionStrategy } from '@angular/core';
+import { Component, ChangeDetectorRef, SecurityContext, ChangeDetectionStrategy } from '@angular/core';
 import { NavController, ModalController, NavParams, LoadingController, AlertController } from '@ionic/angular/lazy';
 import { PageBase } from 'src/app/page-base';
 import { ActivatedRoute } from '@angular/router';
@@ -6,9 +6,7 @@ import { EnvService } from 'src/app/services/core/env.service';
 
 import { FormBuilder, FormControl, Validators } from '@angular/forms';
 import { HRM_StaffProvider, PM_TaskLinkProvider, PM_TaskProvider } from 'src/app/services/static/services.service';
-import { Subject, concat, of, distinctUntilChanged, tap, switchMap, catchError, filter } from 'rxjs';
 import { lib } from 'src/app/services/static/global-functions';
-import { PM_Space, PM_Task } from 'src/app/models/model-list-interface';
 import { DomSanitizer } from '@angular/platform-browser';
 
 @Component({
@@ -22,7 +20,11 @@ export class TaskModalPage extends PageBase {
 	parentTask = null;
 	space = null;
 	typeList = [];
-	isEditRemark = false;
+	isEditMode = false;
+	/** Parent opens form-2columns sheet when true (Id>0 View uses form-1column). */
+	forceEditMode = false;
+	/** Edit: collapse empty schedule fields until user expands. */
+	showAllScheduleFields = false;
 
 	formDataSources: any = {
 		Type: [],
@@ -49,6 +51,7 @@ export class TaskModalPage extends PageBase {
 	) {
 		super();
 		this.pageConfig.isDetailPage = true;
+		this.isAutoSave = false;
 		this.formGroup = formBuilder.group({
 			IDBranch: [this.env.selectedBranch],
 			IDOpportunity: [''],
@@ -118,7 +121,6 @@ export class TaskModalPage extends PageBase {
 				IDSpace: this.space?.Id,
 				Type_in: JSON.stringify(this.getParentTaskTypeByTaskType(this.item?.Type)),
 				Id_ne: this.formGroup.controls.Id.value,
-				//NoNested: true,
 				AllParent: true,
 			});
 		}, true);
@@ -133,6 +135,9 @@ export class TaskModalPage extends PageBase {
 	loadedData(event) {
 		super.loadedData(event);
 		this.sanitizeRemarkControl(false);
+		// View mode default when opening existing task; create / forceEdit stay in edit
+		this.isEditMode = this.forceEditMode || !(this.item?.Id > 0);
+
 		if (!this.item.Id) {
 			this.formGroup.controls.IDBranch.markAsDirty();
 
@@ -183,10 +188,239 @@ export class TaskModalPage extends PageBase {
 		});
 		this.formDataSources.Status = [...this.formDataSources.Status, ...listType];
 
+		const statusCode = this.item?.Status || this.formGroup.controls.Status.value;
 		lib.buildFlatTree(this.formDataSources.Status, []).then((resp: any) => {
 			this.formDataSources.Status = [...resp];
 			this.formDataSources.Status.filter((o) => !o.IDParent).forEach((x) => (x.disabled = true));
+			this.rebindStatus(statusCode);
+			this.cdr.detectChanges();
 		});
+
+		this.normalizeDateControlsForInput();
+	}
+
+	enterEdit() {
+		if (!this.pageConfig.canEdit && this.item?.Id) return;
+		// View sheet is form-1column; Edit needs form-2columns — dismiss and reopen
+		if (this.item?.Id > 0 && !this.forceEditMode && !this.isEditMode) {
+			this.modalController.dismiss({ Id: this.item.Id }, 'enter-edit');
+			return;
+		}
+		this.isEditMode = true;
+		this.showAllScheduleFields = false;
+		this.rebindStatus(this.item?.Status || this.formGroup.controls.Status.value);
+		this.normalizeDateControlsForInput();
+		this.cdr.detectChanges();
+	}
+
+	cancelEdit() {
+		if (!(this.item?.Id > 0)) {
+			this.closeModal();
+			return;
+		}
+		if (this.formGroup.dirty) {
+			this.formGroup.patchValue(this.item);
+			this.sanitizeRemarkControl(false);
+			this.normalizeDataSourceValues();
+			this.formGroup.markAsPristine();
+		}
+		// Edit sheet is form-2columns (forceEdit); View needs form-1column — reopen
+		if (this.forceEditMode) {
+			this.modalController.dismiss({ Id: this.item.Id }, 'cancel-edit');
+			return;
+		}
+		this.isEditMode = false;
+		this.showAllScheduleFields = false;
+	}
+
+	/** Show StartDate always; optional schedule fields only when valued or expanded. */
+	showScheduleField(controlName: string): boolean {
+		if (controlName == 'StartDate') {
+			return true;
+		}
+		if (this.showAllScheduleFields) {
+			return true;
+		}
+		const value = this.formGroup?.controls?.[controlName]?.value;
+		if (value === null || value === undefined || value === '') {
+			return false;
+		}
+		return true;
+	}
+
+	get hasCollapsedScheduleFields(): boolean {
+		const optional = ['EndDate', 'Duration', 'Deadline', 'StartDatePlan', 'EndDatePlan', 'DurationPlan'];
+		return optional.some((name) => !this.showScheduleField(name));
+	}
+
+	expandScheduleFields() {
+		this.showAllScheduleFields = true;
+	}
+
+	get viewStatusName(): string {
+		return this.lookupStatus()?.Name || this.item?.Status || '';
+	}
+
+	get viewStatusColor(): string {
+		return this.lookupStatus()?.Color || 'medium';
+	}
+
+	get viewPriorityName(): string {
+		return this.lookupPriority()?.Name || '';
+	}
+
+	get viewPriorityColor(): string {
+		return this.lookupPriority()?.Color || 'medium';
+	}
+
+	get viewTypeName(): string {
+		return this.lookupType()?.Name || this.item?.Type || '';
+	}
+
+	get viewTypeIcon(): string {
+		return this.lookupType()?.Icon || '';
+	}
+
+	get viewTypeColor(): string {
+		return this.lookupType()?.Color || 'medium';
+	}
+
+	get viewOwnerName(): string {
+		return this.item?._Staff?.FullName || this.formDataSources.IDOwner?.selected?.[0]?.FullName || '—';
+	}
+
+	get viewParentName(): string {
+		return this.parentTask?.Name || this.formDataSources.IDParent?.selected?.[0]?.Name || '—';
+	}
+
+	get viewSpaceName(): string {
+		return this.space?.Name || '—';
+	}
+
+	formatViewDate(value: any): string {
+		if (!value) return '—';
+		const formatted = lib.dateFormat(value, 'dd/mm/yyyy hh:MM');
+		return formatted || '—';
+	}
+
+	hasViewValue(value: any): boolean {
+		if (value === null || value === undefined) return false;
+		const text = String(value).trim();
+		return text !== '' && text !== '—' && text !== 'None';
+	}
+
+	hasViewDate(value: any): boolean {
+		return !!value && this.formatViewDate(value) !== '—';
+	}
+
+	get hasViewProgress(): boolean {
+		const raw = this.item?.Progress ?? this.formGroup?.controls?.Progress?.value;
+		return raw !== null && raw !== undefined && raw !== '';
+	}
+
+	/** 0–100 for label; null when missing */
+	get viewProgressPercent(): number | null {
+		const raw = this.item?.Progress ?? this.formGroup?.controls?.Progress?.value;
+		if (raw === null || raw === undefined || raw === '') {
+			return null;
+		}
+		const num = Number(raw);
+		if (isNaN(num)) {
+			return null;
+		}
+		const pct = num <= 1 ? Math.round(num * 100) : Math.round(num);
+		return Math.max(0, Math.min(100, pct));
+	}
+
+	get viewProgressLabel(): string {
+		const pct = this.viewProgressPercent;
+		return pct === null ? '—' : pct + '%';
+	}
+
+	/** 0–1 for ion-progress-bar */
+	get viewProgressRatio(): number {
+		const pct = this.viewProgressPercent;
+		return pct === null ? 0 : pct / 100;
+	}
+
+	/** Quiet meta line — Owner · Space · Parent (Progress has its own bar) */
+	get viewMetaSegments(): { key: string; value: string }[] {
+		const segs: { key: string; value: string }[] = [];
+		if (this.hasViewValue(this.viewOwnerName)) {
+			segs.push({ key: 'Owner', value: this.viewOwnerName });
+		}
+		if (this.hasViewValue(this.viewSpaceName)) {
+			segs.push({ key: 'Space', value: this.viewSpaceName });
+		}
+		if (this.hasViewValue(this.viewParentName)) {
+			segs.push({ key: 'Parent', value: this.viewParentName });
+		}
+		const duration = this.item?.Duration || this.formGroup?.controls?.Duration?.value;
+		if (this.hasViewValue(duration)) {
+			segs.push({ key: 'Duration', value: String(duration) });
+		}
+		const durationPlan = this.item?.DurationPlan || this.formGroup?.controls?.DurationPlan?.value;
+		if (this.hasViewValue(durationPlan)) {
+			segs.push({ key: 'Duration plan', value: String(durationPlan) });
+		}
+		return segs;
+	}
+
+	/** Secondary date line — Start · End · Deadline · plans */
+	get viewDateSegments(): { key: string; value: string }[] {
+		const segs: { key: string; value: string }[] = [];
+		const pushDate = (key: string, raw: any) => {
+			if (this.hasViewDate(raw)) {
+				segs.push({ key, value: this.formatViewDate(raw) });
+			}
+		};
+		pushDate('Start date', this.item?.StartDate || this.formGroup?.controls?.StartDate?.value);
+		pushDate('End date', this.item?.EndDate || this.formGroup?.controls?.EndDate?.value);
+		pushDate('Deadline', this.item?.Deadline || this.formGroup?.controls?.Deadline?.value);
+		pushDate('Start date plan', this.item?.StartDatePlan || this.formGroup?.controls?.StartDatePlan?.value);
+		pushDate('End date plan', this.item?.EndDatePlan || this.formGroup?.controls?.EndDatePlan?.value);
+		return segs;
+	}
+
+	private rebindStatus(statusCode: any) {
+		if (statusCode === null || statusCode === undefined || statusCode === '') {
+			return;
+		}
+		const match = (this.formDataSources.Status || []).find((s) => String(s.Code) === String(statusCode) && !s.disabled);
+		if (match) {
+			this.formGroup.controls.Status.setValue(match.Code, { emitEvent: false });
+		} else {
+			this.formGroup.controls.Status.setValue(statusCode, { emitEvent: false });
+		}
+	}
+
+	/** Keep datetime-local values in local wall time for vi-VN browsers. */
+	private normalizeDateControlsForInput() {
+		['StartDate', 'EndDate', 'Deadline', 'StartDatePlan', 'EndDatePlan'].forEach((name) => {
+			const control = this.formGroup.controls[name];
+			if (!control?.value) return;
+			const date = new Date(control.value);
+			if (isNaN(date.getTime())) return;
+			control.setValue(this.formatDateTimeLocal(date), { emitEvent: false });
+		});
+	}
+
+	private lookupStatus() {
+		const code = this.item?.Status;
+		const list = this.space?.statusList || [];
+		return list.find((s) => s.Code === code) || null;
+	}
+
+	private lookupPriority() {
+		const code = this.item?.Priority;
+		const list = this.formDataSources.Priority || [];
+		return list.find((p) => String(p.Code) === String(code)) || null;
+	}
+
+	private lookupType() {
+		const code = this.item?.Type;
+		const list = this.typeList?.length ? this.typeList : this.formDataSources.Type || [];
+		return list.find((t) => t.Code === code) || null;
 	}
 
 	private normalizeNumberControl(controlName: string) {
@@ -209,7 +443,6 @@ export class TaskModalPage extends PageBase {
 		let parentType = this.parentTask?.Type;
 		let notAllowTypes = [];
 
-		//Set not allow types for 'Project', 'Folder', 'List', 'Backlog', 'Task', 'Todo', 'Milestone' parent types
 		switch (parentType) {
 			case 'List':
 				notAllowTypes = ['Folder'];
@@ -261,13 +494,11 @@ export class TaskModalPage extends PageBase {
 	}
 
 	changeParent() {
-		//Check valid parent task type
-		this.saveChange();
+		// Keep dirty for explicit Save — no autosave
 	}
 
 	changeType() {
-		//Check valid task type
-		this.saveChange();
+		// Keep dirty for explicit Save — no autosave
 	}
 
 	private getDateValue(controlName: string): Date | null {
@@ -317,7 +548,6 @@ export class TaskModalPage extends PageBase {
 	private changeStartDateByDuration(startControl: string, endControl: string, durationControl: string) {
 		const startDate = this.getDateValue(startControl);
 		if (!startDate) {
-			this.saveChange();
 			return;
 		}
 
@@ -334,8 +564,6 @@ export class TaskModalPage extends PageBase {
 				this.setDurationControl(durationControl, this.calculateDuration(startDate, endDate));
 			}
 		}
-
-		this.saveChange();
 	}
 
 	private changeEndDateByStartDate(startControl: string, endControl: string, durationControl: string) {
@@ -343,7 +571,6 @@ export class TaskModalPage extends PageBase {
 		let endDate = this.getDateValue(endControl);
 
 		if (!startDate || !endDate) {
-			this.saveChange();
 			return;
 		}
 
@@ -353,7 +580,6 @@ export class TaskModalPage extends PageBase {
 		}
 
 		this.setDurationControl(durationControl, this.calculateDuration(startDate, endDate));
-		this.saveChange();
 	}
 
 	private changeDurationByStartDate(startControl: string, endControl: string, durationControl: string) {
@@ -366,8 +592,6 @@ export class TaskModalPage extends PageBase {
 		if (startDate) {
 			this.setDateControl(endControl, this.addDays(startDate, duration));
 		}
-
-		this.saveChange();
 	}
 
 	changeStartDate() {
@@ -394,29 +618,29 @@ export class TaskModalPage extends PageBase {
 		this.changeDurationByStartDate('StartDatePlan', 'EndDatePlan', 'DurationPlan');
 	}
 
-	saveTask(update = false) {
-		this.item = this.formGroup.value;
-		this.saveChange2();
-		return this.modalController.dismiss(this.item, update ? 'update' : 'create');
-	}
-
 	async saveChange() {
 		this.sanitizeRemarkControl();
-		this.saveChange2();
-	}
-
-	editRemark() {
-		this.sanitizeRemarkControl(false);
-		this.isEditRemark = true;
-	}
-
-	previewRemark() {
-		this.sanitizeRemarkControl(false);
-		this.isEditRemark = false;
+		try {
+			const savedItem: any = await this.saveChange2();
+			const raw = this.formGroup.getRawValue();
+			Object.assign(this.item, raw, savedItem || {});
+			if (this.formDataSources.IDOwner?.selected?.[0]) {
+				this.item._Staff = this.formDataSources.IDOwner.selected[0];
+			}
+			if (this.formDataSources.IDParent?.selected?.[0]) {
+				this.parentTask = this.formDataSources.IDParent.selected[0];
+			}
+			if (this.item?.Id) {
+				this.isEditMode = false;
+			}
+			return savedItem;
+		} catch (err) {
+			return null;
+		}
 	}
 
 	get sanitizedRemark() {
-		return this.sanitizeRemarkHtml(this.formGroup.controls.Remark.value);
+		return this.sanitizeRemarkHtml(this.formGroup.controls.Remark.value || this.item?.Remark);
 	}
 
 	private sanitizeRemarkControl(markAsDirty = true) {
@@ -441,6 +665,5 @@ export class TaskModalPage extends PageBase {
 		return this.sanitizer.sanitize(SecurityContext.HTML, String(value)) || '';
 	}
 
-	//TODO: Remove empty functions
 	bindLabel = 'Name';
 }

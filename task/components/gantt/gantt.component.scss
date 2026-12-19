@@ -1,0 +1,20 @@
+/* Hide DHTMLX Gantt trial watermark / alert when present */
+:host ::ng-deep .gantt_tooltip,
+:host ::ng-deep .gantt_cal_light,
+:host ::ng-deep .gantt_message_area,
+:host ::ng-deep .dhtmlx_message_area,
+:host ::ng-deep .gantt_trial,
+:host ::ng-deep a[href*='dhtmlx.com'] {
+	display: none !important;
+	visibility: hidden !important;
+	opacity: 0 !important;
+	pointer-events: none !important;
+}
+
+/* Page-level trial alert injected outside host */
+:host-context(ion-content) ~ .dhtmlx_message_area,
+.dhtmlx_message_area,
+ion-alert.gantt-trial,
+.gantt_message_area {
+	display: none !important;
+}
