@@ -1,6 +1,7 @@
 import { CdkDragDrop, CdkDragStart, moveItemInArray, transferArrayItem } from '@angular/cdk/drag-drop';
 import { Component, EventEmitter, Input, OnDestroy, OnInit, Output, ChangeDetectionStrategy, ViewEncapsulation } from '@angular/core';
 import { EnvService } from 'src/app/services/core/env.service';
+import { lib } from 'src/app/services/static/global-functions';
 import { PM_TaskProvider } from 'src/app/services/static/services.service';
 import { TranslateService } from '@ngx-translate/core';
 import { sortAxisDefs, sortCatalogBySortField, toggleColumnFlag } from '../../task-board-fields.util';
@@ -663,14 +664,7 @@ export class BoardComponent implements OnInit, OnDestroy {
 			if (!raw) {
 				return '';
 			}
-			const date = new Date(raw);
-			if (isNaN(date.getTime())) {
-				return String(raw);
-			}
-			const day = String(date.getDate()).padStart(2, '0');
-			const month = String(date.getMonth() + 1).padStart(2, '0');
-			const year = String(date.getFullYear()).slice(-2);
-			return `${month}/${day}/${year}`;
+			return lib.formatDisplayDate(raw) || String(raw);
 		}
 		if (code === 'Progress') {
 			const n = Number(task?.Progress);
@@ -705,10 +699,7 @@ export class BoardComponent implements OnInit, OnDestroy {
 		if (!date) {
 			return '';
 		}
-		const day = String(date.getDate()).padStart(2, '0');
-		const month = String(date.getMonth() + 1).padStart(2, '0');
-		const year = String(date.getFullYear()).slice(-2);
-		return `${month}/${day}/${year}`;
+		return lib.formatDisplayDate(date);
 	}
 
 	isOverdue(task: any): boolean {

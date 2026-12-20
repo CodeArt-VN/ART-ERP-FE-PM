@@ -303,7 +303,7 @@ export class TaskModalPage extends PageBase {
 
 	formatViewDate(value: any): string {
 		if (!value) return '—';
-		const formatted = lib.dateFormat(value, 'dd/mm/yyyy hh:MM');
+		const formatted = lib.formatDisplayDateTime(value);
 		return formatted || '—';
 	}
 

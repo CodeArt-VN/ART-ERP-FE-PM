@@ -1,3 +1,5 @@
+import { formatDisplay } from 'src/app/services/static/date-format.util';
+
 export function ganttUiLocale(lang?: string | null): string {
 	return String(lang || '')
 		.toLowerCase()
@@ -18,7 +20,8 @@ export function weekScaleEnd(start: Date): Date {
 }
 
 export function formatGanttDayMonth(date: Date, locale: string): string {
-	return date.toLocaleDateString(locale, { day: '2-digit', month: 'short' });
+	void locale;
+	return formatDisplay(date, 'date');
 }
 
 export function formatGanttWeekday(date: Date, locale: string): string {
