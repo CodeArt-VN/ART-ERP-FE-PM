@@ -8,6 +8,7 @@ import { FormBuilder, FormControl, Validators } from '@angular/forms';
 import { HRM_StaffProvider, PM_TaskLinkProvider, PM_TaskProvider } from 'src/app/services/static/services.service';
 import { lib } from 'src/app/services/static/global-functions';
 import { DomSanitizer } from '@angular/platform-browser';
+import { defaultTaskTypeForParent } from '../task/task-default-type.util';
 
 @Component({
 	selector: 'app-task-modal',
@@ -142,7 +143,10 @@ export class TaskModalPage extends PageBase {
 			this.formGroup.controls.IDBranch.markAsDirty();
 
 			if (this.item.Type) this.formGroup.controls.Type.setValue(this.item.Type);
-			else this.formGroup.controls.Type.setValue(this.formDataSources.Type[1].Code);
+			else {
+				const allowedCodes = (this.formDataSources.Type || []).map((item) => item.Code);
+				this.formGroup.controls.Type.setValue(defaultTaskTypeForParent(this.parentTask?.Type, allowedCodes));
+			}
 			this.formGroup.controls.Type.markAsDirty();
 
 			if (this.item.StartDate) this.formGroup.controls.StartDate.setValue(this.item.StartDate);

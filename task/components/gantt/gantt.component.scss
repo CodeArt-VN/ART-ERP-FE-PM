@@ -1,3 +1,15 @@
+.gantt-chart .gantt_side_content.gantt_right {
+	color: var(--ion-color-dark);
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.gantt-chart .gantt_task_content .text {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 /* Hide DHTMLX Gantt trial watermark / alert when present */
 :host ::ng-deep .gantt_tooltip,
 :host ::ng-deep .gantt_cal_light,

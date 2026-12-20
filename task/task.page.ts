@@ -1648,6 +1648,30 @@ Segment change:
 		}
 	}
 
+	resetViewSettings() {
+		this.fieldSearch = '';
+		this.fieldSortMode = false;
+		this.resetBoardGroupBy();
+		this.resetViewTypeConfig();
+		this.editView?._formGroup?.patchValue(
+			{
+				Horizontal: null,
+				HorizontalOrder: null,
+				Vertical: null,
+				VerticalOrder: null,
+			},
+			{ emitEvent: false }
+		);
+		const viewType = this.editView?._formGroup?.getRawValue()?.ViewType || this.view.activeView?.Type;
+		if (viewType == 'Board') {
+			this.applyDefaultShownFields();
+		}
+		this.pruneShownFromOtherGroups();
+		this.sortHiddenFields();
+		this.editView?._formGroup?.markAsDirty();
+		this.applyLiveBoardConfig();
+	}
+
 	clearConfigByViewType() {
 		this.query._AdvanceConfig = {};
 		this.isViewTypeConfigCleared = true;

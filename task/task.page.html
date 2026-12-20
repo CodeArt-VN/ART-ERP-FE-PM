@@ -28,6 +28,18 @@
 			<ion-icon slot="icon-only" name="aperture-outline"></ion-icon>
 		</ion-button>
 		}
+		@if (view.viewList.length) {
+		<ion-list lines="none" rightScreenPop>
+			<ion-item title="{{ 'View' | translate }}" [button]="true" [detail]="false" (click)="customizeView('add')">
+				<ion-icon slot="start" name="add"></ion-icon>
+				<ion-label>{{ 'View' | translate }}</ion-label>
+			</ion-item>
+			<ion-item title="{{ 'Customize' | translate }}" [button]="true" [detail]="false" (click)="customizeView('edit')">
+				<ion-icon slot="start" name="cog-outline"></ion-icon>
+				<ion-label>{{ 'Customize' | translate }}</ion-label>
+			</ion-item>
+		</ion-list>
+		}
 	</app-toolbar>
 	@if (view.viewList.length) {
 	<ion-toolbar>
@@ -38,7 +50,7 @@
 			</ion-segment-button>
 			}
 		</ion-segment>
-		<ion-buttons slot="end">
+		<ion-buttons slot="end" class="ion-hide-md-down">
 			<ion-button fill="outline" size="small" class="small-btn" (click)="customizeView('add')">
 				<ion-icon slot="start" name="add"></ion-icon>
 				{{'View' | translate}}

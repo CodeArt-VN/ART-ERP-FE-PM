@@ -1,7 +1,8 @@
-<ion-content [fullscreen]="true" appScrollbarTheme class="scrollx" [ngClass]="{ withFeature: page.pageConfig.isShowFeature }" forceOverscroll="false">
+<!-- Nested under task ion-content: no fullscreen (header pad clips the horizontal bar). scrollX + scrollx = same pan as other list forms. -->
+<ion-content [scrollX]="true" appScrollbarTheme class="scrollx" [ngClass]="{ withFeature: page.pageConfig.isShowFeature }" forceOverscroll="false">
 	<div class="safe-max-width">
 		<app-data-table
-			class="box-shadow responsive padding-number-right pm-task-list"
+			class="box-shadow pm-task-list"
 			[rows]="itemsState"
 			[trackBy]="'Id'"
 			[(selectedRows)]="page.selectedItems"
@@ -15,7 +16,7 @@
 		>
 			<datatable-column [checkbox]="true" name=""></datatable-column>
 
-			<datatable-column class="col-name" name="Name" property="Type" [filterDataSource]="typeList">
+			<datatable-column class="col-name item-name" name="Name" property="Type" [filterDataSource]="typeList">
 				<ng-template datatable-header-template>
 					<ion-icon class="min-btn" [name]="!isAllRowOpened ? 'add-circle-outline' : 'remove-circle-outline'" (click)="toggleRowAll()"></ion-icon>
 					<span (click)="toggleRowAll()">{{ 'Name' | translate }}</span>
@@ -38,25 +39,22 @@
 				</ng-template>
 			</datatable-column>
 			<datatable-column
-				[class]="ownerColumnClass()"
-				[headerClass]="ownerColumnClass()"
-				[cellClass]="ownerColumnClass()"
-				name="Owner"
-				property="_Staff"
-				[width]="showOwnerColumn ? undefined : 0"
+				[class]="membersColumnClass()"
+				[headerClass]="membersColumnClass()"
+				[cellClass]="membersColumnClass()"
+				name="Members"
+				property="_members"
+				[width]="showMembersColumn ? 120 : 0"
+				[canSort]="false"
 			>
 				<ng-template let-i="row" datatable-cell-template>
-					@for (w of i.levels; track w; let k = $index) {
-						@if (k > 0) {
-							<span class="spacing-name"></span>
+					<div class="avatar-container">
+						@for (member of i._members || []; track member.Id) {
+						<div class="avatar" [class.main]="(i._members?.length || 0) > 1 && member._mainOwner" [title]="member.FullName">
+							<img [src]="member._avatar" [alt]="member.FullName" (error)="onMemberAvatarError($event)" />
+						</div>
 						}
-					}
-					@if (i._Staff?.FullName) {
-					<span class="bold">{{ i._Staff?.FullName }}</span>
-					@if (i._Staff?.Code) {
-						<small class="no-warp"> {{ i._Staff?.Code }}</small>
-					}
-					}
+					</div>
 				</ng-template>
 			</datatable-column>
 			<datatable-column class="col-date" format="dd/MM/yy HH:mm" name="Start date" property="StartDate" filterControlType="date"></datatable-column>

@@ -24,7 +24,7 @@ export class ListComponent extends PageBase {
 	itemsView = [];
 	isAllRowOpened = true;
 
-	showOwnerColumn = true;
+	showMembersColumn = true;
 	showEndDateColumn = true;
 	showDurationColumn = true;
 
@@ -72,10 +72,21 @@ export class ListComponent extends PageBase {
 			i.StatusColor = this.resolveStatusBadgeColor(i.Status, i.StatusText, rawColor);
 			i.TypeText = lib.getAttrib(i.Type, this.typeList, 'Name', '--', 'Code');
 			i.TypeIcon = lib.getAttrib(i.Type, this.typeList, 'Icon', 'flash', 'Code');
+			if (!i._members?.length && i._Staff?.Id) {
+				i._members = [
+					{
+						Id: i._Staff.Id,
+						Code: i._Staff.Code,
+						FullName: i._Staff.FullName,
+						_avatar: i.Avatar,
+						_mainOwner: true,
+					},
+				];
+			}
 		});
 
 		const rows = this.items || [];
-		this.showOwnerColumn = rows.some((i) => !!i._Staff?.FullName);
+		this.showMembersColumn = rows.some((i) => (i._members || []).length > 0);
 		this.showEndDateColumn = rows.some((i) => !!i.EndDate);
 		this.showDurationColumn = rows.some((i) => i.Duration !== null && i.Duration !== undefined && i.Duration !== '');
 
@@ -97,8 +108,15 @@ export class ListComponent extends PageBase {
 		return rawColor;
 	}
 
-	ownerColumnClass() {
-		return this.showOwnerColumn ? 'col-name' : 'col-name pm-col-hidden';
+	membersColumnClass() {
+		return this.showMembersColumn ? 'col-members' : 'col-members pm-col-hidden';
+	}
+
+	onMemberAvatarError(event: Event) {
+		const img = event?.target as HTMLImageElement;
+		if (img) {
+			img.src = 'assets/avartar-empty.jpg';
+		}
 	}
 
 	endDateColumnClass() {

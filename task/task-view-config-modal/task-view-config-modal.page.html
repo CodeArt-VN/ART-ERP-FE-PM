@@ -209,6 +209,9 @@
 
 <ion-footer [translucent]="true" collapse="fade">
 	<ion-toolbar>
+		<div slot="start">
+			<ion-button fill="outline" (click)="resetViewSettings()">{{ 'Reset view settings' | translate }}</ion-button>
+		</div>
 		<div slot="end">
 			<ion-button fill="outline" color="warning" (click)="cancelRestore()">{{ 'Cancel' | translate }}</ion-button>
 		</div>

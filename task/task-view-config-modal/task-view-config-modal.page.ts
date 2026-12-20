@@ -29,4 +29,8 @@ export class TaskViewConfigModalPage extends PageBase {
 	cancelRestore() {
 		this.modalController.dismiss(null, 'cancel');
 	}
+
+	resetViewSettings() {
+		this.page?.resetViewSettings?.();
+	}
 }

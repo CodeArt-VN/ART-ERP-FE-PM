@@ -9,6 +9,8 @@ import { DynamicScriptLoaderService } from 'src/app/services/custom/custom.servi
 import { thirdPartyLibs } from 'src/app/services/static/thirdPartyLibs';
 import { Subscription } from 'rxjs';
 import { PM_TaskLinkService } from '../../../.services/pm-task-link.service';
+import { TranslateService } from '@ngx-translate/core';
+import { formatGanttDayMonth, formatGanttMonthYear, formatGanttWeekRange, formatGanttWeekday, ganttUiLocale } from '../../task-gantt-scale.util';
 
 declare var gantt: any;
 
@@ -47,7 +49,8 @@ export class GanttComponent implements OnInit {
 		public env: EnvService,
 		public navCtrl: NavController,
 		public location: Location,
-		public dynamicScriptLoaderService: DynamicScriptLoaderService
+		public dynamicScriptLoaderService: DynamicScriptLoaderService,
+		public translate: TranslateService
 	) {
 		this.eventSubscription = this.env.getEvents().subscribe((data) => {
 			if (data.Code == 'app:autoCalculateLink') {
@@ -93,6 +96,8 @@ export class GanttComponent implements OnInit {
 	}
 
 	initGantt() {
+		const locale = ganttUiLocale(this.env.language?.current || this.translate.currentLang);
+		const weekLabel = this.translate.instant('Week');
 		var zoomConfig = {
 			levels: [
 				{
@@ -100,32 +105,30 @@ export class GanttComponent implements OnInit {
 					scale_height: 50,
 					min_column_width: 25,
 					scales: [
-						{ unit: 'day', format: '%d' },
+						{ unit: 'day', format: (date) => formatGanttDayMonth(date, locale) },
 						{ unit: 'hour', format: '%H' },
 					],
 				},
 				{
 					name: 'day',
 					scale_height: 27,
-					min_column_width: 25,
-					scales: [{ unit: 'day', step: 1, format: '%d %M' }],
+					min_column_width: 36,
+					scales: [{ unit: 'day', step: 1, format: (date) => formatGanttDayMonth(date, locale) }],
 				},
 				{
 					name: 'week',
 					scale_height: 50,
-					min_column_width: 50,
+					min_column_width: 72,
 					scales: [
 						{
 							unit: 'week',
 							step: 1,
-							format: function (date) {
-								var dateToStr = gantt.date.date_to_str('%d %M');
-								var endDate = gantt.date.add(date, -6, 'day');
-								var weekNum = gantt.date.date_to_str('%W')(date);
-								return '#' + weekNum + ', ' + dateToStr(date) + ' - ' + dateToStr(endDate);
+							format: (date) => {
+								const weekStart = gantt.date.week_start(new Date(date));
+								return formatGanttWeekRange(weekStart, locale, weekLabel, gantt.date.date_to_str('%W')(weekStart));
 							},
 						},
-						{ unit: 'day', step: 1, format: '%j %D' },
+						{ unit: 'day', step: 1, format: (date) => formatGanttWeekday(date, locale) },
 					],
 				},
 				{
@@ -133,8 +136,8 @@ export class GanttComponent implements OnInit {
 					scale_height: 50,
 					min_column_width: 120,
 					scales: [
-						{ unit: 'month', format: '%F, %Y' },
-						{ unit: 'week', format: 'Week #%W' },
+						{ unit: 'month', format: (date) => formatGanttMonthYear(date, locale) },
+						{ unit: 'week', format: (date) => weekLabel + ' #' + gantt.date.date_to_str('%W')(date) },
 					],
 				},
 				{
@@ -145,13 +148,12 @@ export class GanttComponent implements OnInit {
 						{
 							unit: 'quarter',
 							step: 1,
-							format: function (date) {
-								var dateToStr = gantt.date.date_to_str('%M');
-								var endDate = gantt.date.add(gantt.date.add(date, 3, 'month'), -1, 'day');
-								return dateToStr(date) + ' - ' + dateToStr(endDate);
+							format: (date) => {
+								const endDate = gantt.date.add(gantt.date.add(date, 3, 'month'), -1, 'day');
+								return formatGanttDayMonth(date, locale) + ' - ' + formatGanttDayMonth(endDate, locale);
 							},
 						},
-						{ unit: 'month', step: 1, format: '%M' },
+						{ unit: 'month', step: 1, format: (date) => date.toLocaleDateString(locale, { month: 'short' }) },
 					],
 				},
 				{
@@ -180,7 +182,7 @@ export class GanttComponent implements OnInit {
 
 		let gridConfig = {
 			columns: [
-				{ name: 'text', label: 'Name', tree: true, width: '*', resize: true },
+				{ name: 'text', label: this.translate.instant('Name'), tree: true, width: '*', resize: true },
 
 				{
 					name: 'buttons',
@@ -189,7 +191,7 @@ export class GanttComponent implements OnInit {
 					width: 40,
 					template: (task) => {
 						let projectTypes = ['Project', 'Folder', 'List', 'Backlog'];
-						if (projectTypes.includes(task._task?.Type)) return '<div role="button" aria-label="New task" class="gantt_add"></div>';
+						if (projectTypes.includes(task._task?.Type)) return `<div role="button" aria-label="${this.translate.instant('New task')}" class="gantt_add"></div>`;
 						return `<ion-icon class="clickable" name="play-circle-outline" onclick="gantt.callEvent('onTaskDblClick', [${task.id},0])"></ion-icon>`;
 					},
 				},
@@ -202,7 +204,7 @@ export class GanttComponent implements OnInit {
 		let secondGridColumns = {
 			columns: [
 				{
-					label: 'Members',
+					label: this.translate.instant('Members'),
 					width: 120,
 					resize: true,
 					template: (task) => {
@@ -271,19 +273,17 @@ export class GanttComponent implements OnInit {
 		gantt.templates.task_text = (start: Date, end: Date, task: any): string => {
 			let projectTypes = ['Project', 'Folder', 'List', 'Backlog'];
 			if (projectTypes.includes(task._task?.Type)) return '';
-
-			let avatars = '';
-			for (let i = 0; i < task._task._members?.length; i++) {
-				const member = task._task._members[i];
-				avatars += `<div class="avatar ${task._task._members?.length > 1 && member._mainOwner ? 'main' : ''}"><img src="${member._avatar}" onError="this.src='../../assets/avartar-empty.jpg'" title="${member.FullName}${member._mainOwner ? ' - main owner' : ''}"></div>`;
-			}
-			let avatarHtml = `<div class="avatar-container">${avatars} </div>`;
-			const textHtml = `<div class="text">${task.text}</div>`;
-			return (avatars ? avatarHtml : '') + textHtml;
+			return `<div class="text">${task.text || ''}</div>`;
 		};
 
-		gantt.templates.rightside_text = function (start, end, task) {
+		gantt.templates.rightside_text = (start, end, task) => {
 			if (task.type == gantt.config.types.milestone) return task.text;
+			try {
+				const barWidth = gantt.posFromDate(end) - gantt.posFromDate(start);
+				if (barWidth < 96) return task.text || '';
+			} catch {
+				return '';
+			}
 			return '';
 		};
 
@@ -423,7 +423,7 @@ export class GanttComponent implements OnInit {
 		this.todayMarker = gantt.addMarker({
 			start_date: new Date(),
 			css: 'today',
-			text: 'Today',
+			text: this.translate.instant('Today'),
 		});
 
 		gantt.parse({ data, links });
