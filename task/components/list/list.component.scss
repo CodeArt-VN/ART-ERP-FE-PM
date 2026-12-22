@@ -13,6 +13,11 @@ ion-content.scrollx {
 		min-width: 400px;
 	}
 
+	app-data-table.pm-task-list .col-id {
+		min-width: 64px;
+		max-width: 72px;
+	}
+
 	app-data-table.pm-task-list .col-date {
 		max-width: 160px;
 	}

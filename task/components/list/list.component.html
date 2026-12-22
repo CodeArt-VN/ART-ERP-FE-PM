@@ -15,6 +15,7 @@
 			(selectedRowsChange)="showCommandBySelectedRows($event)"
 		>
 			<datatable-column [checkbox]="true" name=""></datatable-column>
+			<datatable-column class="col-id" name="#" property="Id"></datatable-column>
 
 			<datatable-column class="col-name item-name" name="Name" property="Type" [filterDataSource]="typeList">
 				<ng-template datatable-header-template>

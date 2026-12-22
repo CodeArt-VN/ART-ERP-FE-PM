@@ -91,7 +91,9 @@ export class ListComponent extends PageBase {
 		this.showDurationColumn = rows.some((i) => i.Duration !== null && i.Duration !== undefined && i.Duration !== '');
 
 		this.itemsState = [];
-		this.buildFlatTree(rows, this.itemsState, this.isAllRowOpened).then((resp: any) => {
+		const selectedId = this.page?.id;
+		const treeRoot = selectedId ? { Id: selectedId } : null;
+		lib.buildFlatTree(rows, this.itemsState, this.isAllRowOpened, treeRoot).then((resp: any) => {
 			this.itemsState = resp;
 		});
 		super.loadedData(event);

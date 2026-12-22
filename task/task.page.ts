@@ -16,6 +16,7 @@ import { AdvanceFilterModalComponent } from 'src/app/modals/advance-filter-modal
 import { BI_SchemaService } from 'src/app/pages/BI/.services/bi-schema.service';
 import { TranslateService } from '@ngx-translate/core';
 import { fieldMatchesSearch, keepShownViewFields } from './task-board-fields.util';
+import { scopeTasksToSelectedNode } from './task-scope.util';
 
 @Component({
 	encapsulation: ViewEncapsulation.None,
@@ -656,6 +657,8 @@ Segment change:
 			return;
 		}
 
+		this.items = (this.items || []).filter((item) => item?.IsDeleted !== true);
+		this.items = scopeTasksToSelectedNode(this.items, this.id);
 		this.items.forEach((i) => {
 			i._isRoot = i.IDParent == null || i.Id == this.id;
 			i._Type = this.typeList.find((d) => d.Code == i.Type);
@@ -2009,6 +2012,10 @@ Segment change:
 			Object.keys(activeViewConfig.Filter[0]).length > 0;
 
 		let query = { ...this.query };
+		query.AllChildren = true;
+		if (this.id) query.Id = this.id;
+		else delete query.Id;
+		if (this.space.Id) query.IDSpace = this.space.Id;
 
 		if (isScrollLoad) {
 			query.Skip = this.items.length;
@@ -2044,6 +2051,8 @@ Segment change:
 						} else {
 							this.items = result.data;
 						}
+						this.items = (this.items || []).filter((item) => item?.IsDeleted !== true);
+						this.items = scopeTasksToSelectedNode(this.items, this.id);
 						this.processMemberData();
 					} else {
 						if (!isScrollLoad) {
