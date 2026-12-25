@@ -2019,10 +2019,10 @@ Segment change:
 
 		if (isScrollLoad) {
 			query.Skip = this.items.length;
-			query.Take = 200;
+			query.Take = 5000;
 		} else {
 			query.Skip = 0;
-			query.Take = 200;
+			query.Take = 5000;
 			this.pageConfig.isEndOfData = false; // reset khi load mới
 		}
 
