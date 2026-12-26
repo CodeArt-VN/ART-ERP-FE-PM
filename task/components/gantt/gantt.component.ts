@@ -1,6 +1,6 @@
 import { Location } from '@angular/common';
 import { Component, ElementRef, EventEmitter, Input, OnInit, Output, ViewChild, ViewEncapsulation, ChangeDetectionStrategy } from '@angular/core';
-import { AlertController, LoadingController, ModalController, NavController, PopoverController } from '@ionic/angular/lazy';
+import { AlertController, LoadingController, ModalController, NavController, PopoverController } from '@ionic/angular';
 
 import { EnvService } from 'src/app/services/core/env.service';
 import { BRA_BranchProvider, PM_TaskProvider } from 'src/app/services/static/services.service';
@@ -406,6 +406,9 @@ export class GanttComponent implements OnInit {
 			};
 		});
 
+		// Break cyclic references in task tree
+		data = this.breakCycles(data);
+
 		let links: Link[] = this.linksData?.map((link: any) => {
 			return {
 				id: link.Id,
@@ -435,6 +438,38 @@ export class GanttComponent implements OnInit {
 		gantt.refreshData();
 		gantt.setSizes();
 		//gantt.render();
+	}
+
+	/**
+	 * Break cyclic references in task tree.
+	 * If task A -> parent B -> ... -> task A, break by setting parent to null.
+	 */
+	private breakCycles(data: any[]): any[] {
+		const idMap = new Map<any, any>();
+		data.forEach((task) => {
+			idMap.set(task.id, task);
+		});
+
+		for (const task of data) {
+			const visited = new Set<any>();
+			let current: any = task;
+			while (current) {
+				if (visited.has(current.id)) {
+					// Cycle detected: break by setting current task's parent to null
+					console.warn(`Breaking cycle detected for task ${current.id}, setting parent to null.`);
+					current.parent = null;
+					break;
+				}
+				visited.add(current.id);
+				const parentId = current.parent;
+				if (parentId == null || parentId === undefined) {
+					break;
+				}
+				current = idMap.get(parentId);
+			}
+		}
+
+		return data;
 	}
 
 	attachGanttScroll() {

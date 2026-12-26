@@ -1,5 +1,5 @@
 import { Component, Type, ViewChild, ViewEncapsulation, ChangeDetectionStrategy } from '@angular/core';
-import { NavController, ModalController, AlertController, LoadingController, PopoverController } from '@ionic/angular/lazy';
+import { NavController, ModalController, AlertController, LoadingController, PopoverController } from '@ionic/angular';
 import { EnvService } from 'src/app/services/core/env.service';
 import { PageBase } from 'src/app/page-base';
 import { PM_SpaceProvider, PM_SpaceStatusProvider, PM_TaskLinkProvider, PM_TaskProvider, PM_ViewProvider, HRM_StaffProvider } from 'src/app/services/static/services.service';

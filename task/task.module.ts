@@ -1,4 +1,4 @@
-import { IonicModule } from '@ionic/angular/lazy';
+import { IonicStandaloneModule } from '@app/ionic-standalone';
 import { RouterModule } from '@angular/router';
 import { NgModule } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -11,7 +11,7 @@ import { ListComponent } from './components/list/list.component';
 import { TaskViewConfigModalPage } from './task-view-config-modal/task-view-config-modal.page';
 
 @NgModule({
-	imports: [IonicModule, CommonModule, FormsModule, ShareModule, ReactiveFormsModule, TaskComponentsModule, RouterModule.forChild([{ path: '', component: TaskPage }])],
+	imports: [IonicStandaloneModule, CommonModule, FormsModule, ShareModule, ReactiveFormsModule, TaskComponentsModule, RouterModule.forChild([{ path: '', component: TaskPage }])],
 	declarations: [TaskPage, TaskModalPage, ListComponent, TaskViewConfigModalPage],
 })
 export class TaskPageModule {}
